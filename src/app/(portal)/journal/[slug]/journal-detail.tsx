@@ -51,6 +51,12 @@ export function JournalDetail({ id }: { id: string }) {
             <div><dt className="font-bold">Lô trồng</dt><dd>{text(plot.data?.name ?? plot.data?.cropType, plot.isPending && plotId ? "Đang tải…" : "Chưa có tên lô")}</dd></div>
             <div><dt className="font-bold">Thời gian thực hiện</dt><dd>{time}</dd></div>
           </dl>
+          {typeof entry.fruitCount === "number" && typeof entry.fruitCountImageUrl === "string" && (
+            <p className="mb-5 rounded-lg bg-[#edf4e9] px-4 py-3 text-sm font-semibold text-[#28654c]">
+              AI nhận diện {entry.fruitCount} quả trên cây trong <a className="underline" href={photos.find((photo) => photo === entry.fruitCountImageUrl)}>ảnh đã phân tích</a>.
+            </p>
+          )}
+          {entry.aiAnalysisStatus === "FAILED" && <p className="mb-5 text-sm">Chưa phân tích được ảnh để đếm quả.</p>}
           <h3 className="font-bold">Nội dung</h3>
           <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6">{text(entry.description, "Chưa có nội dung.")}</p>
           {photos.length > 0 && (
