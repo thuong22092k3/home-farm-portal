@@ -1,9 +1,10 @@
 import Link from "next/link";
+import { JournalPhoto } from "@/components/journal-photo";
 import type { LucideIcon } from "lucide-react";
 import { ArrowRight, CheckCircle2, ChevronRight, Clock3, MoreHorizontal } from "lucide-react";
 
-export type Metric = { label: string; value: string; note: string; tone?: "green" | "amber" | "blue" };
-export type WorkItem = { title: string; meta: string; status: string; href?: string };
+export type Metric = { label: string; value: string; note?: string; tone?: "green" | "amber" | "blue" };
+export type WorkItem = { title: string; meta: string; status: string; href?: string; photo?: string };
 
 export function FarmerPageHeader({ eyebrow, title, description, action, actionHref, icon: Icon }: { eyebrow: string; title: string; description: string; action?: string; actionHref?: string; icon?: LucideIcon }) {
   return (
@@ -23,7 +24,7 @@ export function MetricStrip({ items }: { items: Metric[] }) {
 }
 
 export function WorkList({ title, items, empty }: { title: string; items: WorkItem[]; empty?: string }) {
-  return <section className="rounded-2xl border border-[#183f31]/12 bg-[#fffefa] p-5 sm:p-6"><div className="mb-3 flex items-center justify-between"><h2 className="text-lg font-black tracking-[-.03em]">{title}</h2><MoreHorizontal className="size-5 text-[#8b978f]" /></div>{items.length ? <div className="divide-y divide-[#183f31]/10">{items.map((item, index) => { const content = <><span className={`grid size-9 shrink-0 place-items-center rounded-lg ${index === 0 ? "bg-[#e2efd4] text-[#347858]" : "bg-[#f4eee0] text-[#a4712b]"}`}>{index === 0 ? <CheckCircle2 className="size-4" /> : <Clock3 className="size-4" />}</span><div className="min-w-0 flex-1"><p className="truncate text-sm font-bold">{item.title}</p><p className="mt-0.5 truncate text-xs text-[#7a8880]">{item.meta}</p></div><span className="rounded-full bg-[#eff3ec] px-2.5 py-1 text-[10px] font-bold text-[#52705f]">{item.status}</span>{item.href && <ChevronRight className="size-4 text-[#91a097]" />}</>; return item.href ? <Link key={item.title} href={item.href} className="flex items-center gap-3 py-3.5 transition hover:translate-x-1">{content}</Link> : <div key={item.title} className="flex items-center gap-3 py-3.5">{content}</div>; })}</div> : <p className="py-10 text-center text-sm text-[#7a8880]">{empty}</p>}</section>;
+  return <section className="rounded-2xl border border-[#183f31]/12 bg-[#fffefa] p-5 sm:p-6"><div className="mb-3 flex items-center justify-between"><h2 className="text-lg font-black tracking-[-.03em]">{title}</h2><MoreHorizontal className="size-5 text-[#8b978f]" /></div>{items.length ? <div className="divide-y divide-[#183f31]/10">{items.map((item, index) => { const content = <>{item.photo && <JournalPhoto key={item.photo} src={item.photo} thumbnail />}<span className={`grid size-9 shrink-0 place-items-center rounded-lg ${index === 0 ? "bg-[#e2efd4] text-[#347858]" : "bg-[#f4eee0] text-[#a4712b]"}`}>{index === 0 ? <CheckCircle2 className="size-4" /> : <Clock3 className="size-4" />}</span><div className="min-w-0 flex-1"><p className="truncate text-sm font-bold">{item.title}</p><p className="mt-0.5 truncate text-xs text-[#7a8880]">{item.meta}</p></div><span className="rounded-full bg-[#eff3ec] px-2.5 py-1 text-[10px] font-bold text-[#52705f]">{item.status}</span>{item.href && <ChevronRight className="size-4 text-[#91a097]" />}</>; return item.href ? <Link key={item.href ?? index} href={item.href} className="flex items-center gap-3 py-3.5 transition hover:translate-x-1">{content}</Link> : <div key={item.href ?? index} className="flex items-center gap-3 py-3.5">{content}</div>; })}</div> : <p className="py-10 text-center text-sm text-[#7a8880]">{empty}</p>}</section>;
 }
 
 export function StatusPill({ children, tone = "green" }: { children: React.ReactNode; tone?: "green" | "amber" | "red" | "blue" }) {

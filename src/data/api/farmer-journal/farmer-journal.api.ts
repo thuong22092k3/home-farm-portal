@@ -10,3 +10,16 @@ export const getFarmerJournalAPI = (params: BasePaginationRequest<FarmerJournalR
     params: params,
     signal,
   });
+
+export function createFarmerJournalAPI(entry: {
+  plotId: string;
+  activityType: string;
+  description: string;
+  occurredAt: string;
+  mediaUrls: string[];
+  syncId: string;
+}) {
+  return apiClient.post(ENDPOINTS.FARMER.JOURNAL, entry, {
+    headers: portalHeaders("farmer"),
+  });
+}
