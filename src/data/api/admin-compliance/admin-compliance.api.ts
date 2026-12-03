@@ -1,3 +1,4 @@
+import type { ApiEntity } from "../types/base.type";
 import { ENDPOINTS } from '@/lib/constants/endpoints.constant';
 import { apiClient, portalHeaders } from '../apiClient';
 import { type AdminComplianceREQ } from './admin-compliance.req';
@@ -9,3 +10,10 @@ export const getAdminComplianceAPI = (params: AdminComplianceREQ = {}, signal?: 
     params: params,
     signal,
   });
+
+export const createInspectionAPI = (body: { harvestId: string; inspectorId: string }) =>
+  apiClient.post<ApiEntity>(ENDPOINTS.ADMIN.COMPLIANCE + "/inspections", body, { headers: portalHeaders("admin") });
+
+export const confirmInspectionAPI = ({ id, result, note }: { id: string; result: "PASSED" | "FAILED"; note: string }) =>
+  apiClient.patch<ApiEntity>(ENDPOINTS.ADMIN.COMPLIANCE + "/inspections/" + encodeURIComponent(id) + "/confirm",
+    { result, note }, { headers: portalHeaders("admin") });

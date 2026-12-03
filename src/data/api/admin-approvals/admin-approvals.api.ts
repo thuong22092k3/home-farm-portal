@@ -10,3 +10,10 @@ export const getAdminApprovalsAPI = (params: BasePaginationRequest<AdminApproval
     params: params,
     signal,
   });
+
+const approvalUrl = (id: string) => ENDPOINTS.ADMIN.APPROVALS + "/" + encodeURIComponent(id);
+const adminOptions = { headers: portalHeaders("admin") };
+
+export const getAdminApprovalAPI = (id: string) => apiClient.get<import("../types/base.type").ApiEntity>(approvalUrl(id), adminOptions);
+export const decideAdminApprovalAPI = (id: string, decision: "APPROVED" | "REJECTED", note: string) =>
+  apiClient.patch(approvalUrl(id) + "/decision", { decision, note }, adminOptions);

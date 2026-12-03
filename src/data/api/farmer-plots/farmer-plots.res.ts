@@ -8,6 +8,12 @@ export type FarmerPlotRES = ApiEntity & {
   price: number;
   status: string;
   expectedHarvestAt?: string;
+  kind?: "TREE" | "LOT";
+  imageUrl?: string;
+  imageUrls?: string[];
+  farm?: ApiEntity;
+  latestDiary?: ApiEntity;
+  latestReading?: ApiEntity;
 };
 
 export type FarmerPlotsRES = FarmerPlotRES[];

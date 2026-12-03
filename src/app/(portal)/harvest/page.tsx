@@ -1,7 +1,47 @@
 "use client";
 
+import { LoadingContent } from "@/components/loading-content";
+
 import { PackageCheck } from "lucide-react";
+import { FarmerPageHeader, MetricStrip, WorkList } from "@/components/farmer-page";
+import { formatDate } from "@/data/api/api.utils";
 import { useFarmerHarvestsQuery } from "@/data/api/farmer-harvests/farmer-harvests.hooks";
-import { ENDPOINTS } from "@/lib/constants/endpoints.constant";
-import { FarmerOperationPage } from "@/components/farmer-operation-page";
-export default function HarvestPage(){const query = useFarmerHarvestsQuery(); return <FarmerOperationPage endpoint={ENDPOINTS.FARMER.HARVESTS} query={query} icon={PackageCheck} eyebrow="Giai đoạn 04" title="Thu hoạch và kiểm định" description="Lập lịch thu hái, ghi nhận QA/QC, đóng gói sinh học và bàn giao đơn vị chuỗi lạnh." action="Tạo đợt thu hoạch" actionHref="/harvest/new" metrics={[{label:"Sắp thu hoạch",value:"03 lô",note:"Trong 14 ngày"},{label:"Sản lượng dự báo",value:"1,18 tấn",note:"± 8%",tone:"green"},{label:"Chờ kiểm định",value:"02",note:"Mẫu QA/QC",tone:"amber"},{label:"Sẵn sàng giao",value:"124 kg",note:"18 đơn D2C",tone:"blue"}]} items={[{title:"Xoài XO-A2 · Đợt 01",meta:"18/11 · Dự kiến 420 kg · 36 đơn",status:"12 ngày",href:"/harvest/xo-a2"},{title:"Bưởi BC-C4 · Kiểm định mẫu",meta:"Phiếu QA-028 · Phòng lab Tiền Giang",status:"Chờ kết quả"},{title:"Rau hữu cơ RA-D1 · Bàn giao",meta:"124 kg · ColdChain Express 07:30",status:"Sẵn sàng"}]} featureTitle="Từ vườn đến bàn ăn trong một chuỗi kiểm soát" featureCopy="Mỗi lô hàng gắn kết quả kiểm định, mã truy xuất, quy cách đóng gói và thời điểm bàn giao chuỗi lạnh." image="/images/family-harvest.jpg"/>}
+import { harvestStatus } from "@/data/api/farmer-harvests/farmer-harvests.res";
+
+export default function HarvestPage() {
+  const query = useFarmerHarvestsQuery();
+  const data = query.data;
+  const harvests = data?.harvests ?? [];
+
+  return (
+    <section className="mx-auto max-w-6xl">
+      <FarmerPageHeader icon={PackageCheck} eyebrow="Quản lý vườn" title="Thu hoạch và kiểm định"
+        description="Ghi nhận sản lượng thực tế, theo dõi kiểm định, đóng gói và bàn giao."
+        action="Tạo đợt thu hoạch" actionHref="/harvest/new" />
+      {query.isPending && <LoadingContent label="Đang tải các đợt thu hoạch…" />}
+      {query.isError && <p role="alert" className="mt-5 text-red-700">
+        Không tải được các đợt thu hoạch. <button type="button" className="underline" onClick={() => query.refetch()}>Thử lại</button>
+      </p>}
+      {data && (
+        <>
+          <MetricStrip items={[
+            { label: "Lô có lịch thu hoạch", value: String(data.upcomingPlots.length) },
+            { label: "Sản lượng thực tế", value: harvests.reduce((total, item) => total + (Number(item.actualYieldKg) || 0), 0).toLocaleString("vi-VN") + " kg" },
+            { label: "Chờ kiểm định", value: String(harvests.filter((item) => item.status === "AWAITING_QA").length) },
+            { label: "Đã bàn giao", value: String(harvests.filter((item) => item.handedOverAt).length) },
+          ]} />
+          <div className="mt-6">
+            <WorkList title="Đợt thu hoạch" empty="Nhà vườn chưa ghi nhận đợt thu hoạch nào." items={
+              [...harvests].sort((a, b) => String(b.harvestedAt).localeCompare(String(a.harvestedAt))).map((harvest) => ({
+                title: harvest.plotName ?? "Đợt thu hoạch",
+                meta: formatDate(harvest.harvestedAt) + " · " + harvest.actualYieldKg + " kg",
+                status: harvestStatus(harvest),
+                href: "/harvest/" + encodeURIComponent(harvest.id),
+              }))
+            } />
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
