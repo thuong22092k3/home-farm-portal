@@ -32,9 +32,10 @@ export function useConfirmFarmerOrderMutation(id: string) {
   });
 }
 
-export function useNewFarmerOrdersQuery() {
+export function useNewFarmerOrdersQuery(params: Partial<BasePaginationRequest<FarmerOrdersREQ>> = {}) {
+  const request = { ...params, page: params.page ?? 1, size: params.size ?? 20 };
   return useQuery({
-    queryKey: [...QUERY_KEYS.FARMER.ORDERS, { readyForConfirmation: true }],
-    queryFn: ({ signal }) => getNewFarmerOrdersAPI(signal),
+    queryKey: [...QUERY_KEYS.FARMER.ORDERS, { readyForConfirmation: true, ...request }],
+    queryFn: ({ signal }) => getNewFarmerOrdersAPI(request, signal),
   });
 }

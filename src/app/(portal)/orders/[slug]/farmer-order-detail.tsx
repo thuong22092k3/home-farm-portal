@@ -46,7 +46,7 @@ export function FarmerOrderDetail({ id }: { id: string }) {
   const error = query.error as ApiErrorResponse | null;
 
   return (
-    <section className="mx-auto max-w-5xl">
+    <section className="mx-auto max-w-[1440px]">
       <Link href="/orders" className="inline-flex items-center gap-2 rounded-lg border border-[#183f31]/15 bg-white px-4 py-2.5 text-sm font-bold text-[#347858] hover:bg-[#edf3e6]">
         <ArrowLeft aria-hidden="true" className="size-4" />
         Quay lại đơn nhận nuôi
@@ -58,7 +58,7 @@ export function FarmerOrderDetail({ id }: { id: string }) {
       </p>}
       {order && (
         <div className="grid overflow-hidden rounded-2xl border border-[#183f31]/12 bg-white shadow-sm md:grid-cols-2">
-          <figure className="relative isolate min-h-64 overflow-hidden bg-[#153f30]">
+          <figure className="relative isolate min-h-72 lg:min-h-96 overflow-hidden bg-[#153f30]">
             <Image src={typeof image === "string" && /^(https:\/\/|\/(?!\/))/.test(image) ? image : "/images/orchard-farmer.jpg"}
               alt="" fill unoptimized sizes="(min-width: 768px) 50vw, 100vw" className="-z-20 object-cover" />
             <div className="absolute inset-0 -z-10 bg-gradient-to-t from-black/80 to-transparent" />
@@ -91,6 +91,17 @@ export function FarmerOrderDetail({ id }: { id: string }) {
             )}
           </div>
         </div>
+      )}
+      {order && (
+        <section className="my-6 rounded-2xl border border-[#183f31]/12 bg-white p-6 sm:p-8">
+          <h2 className="text-xl font-bold">Nhật ký chăm sóc</h2>
+          <p className="mb-4 mt-1 text-sm">Xem các cập nhật của lô {plotName}.</p>
+          <div className="flex flex-wrap gap-3">
+            <Link className="rounded-lg border px-4 py-2 font-semibold" href={`/journal?${new URLSearchParams({ plotId: order.plotId, orderId: id })}`}>Xem nhật ký của lô</Link>
+            {["CONFIRMED", "GROWING", "READY_TO_HARVEST", "HARVESTED", "FULFILLING", "SHIPPING", "COMPLETED"].includes(order.status) &&
+              <Link className="rounded-lg bg-[#153f30] px-4 py-2 font-semibold text-white" href={`/journal/new?${new URLSearchParams({ plotId: order.plotId, orderId: id })}`}>Tạo nhật ký</Link>}
+          </div>
+        </section>
       )}
       {order && <OrderConversation orderId={id} viewerId={portalSession()?.user.id ?? ""} />}
     </section>

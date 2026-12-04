@@ -13,13 +13,49 @@ export const getFarmerJournalAPI = (params: BasePaginationRequest<FarmerJournalR
 
 export function createFarmerJournalAPI(entry: {
   plotId: string;
+  orderId?: string;
   activityType: string;
   description: string;
   occurredAt: string;
   mediaUrls: string[];
   syncId: string;
+  growthStage?: string;
+  fruitCountImageUrl?: string;
 }) {
-  return apiClient.post(ENDPOINTS.FARMER.JOURNAL, entry, {
+  return apiClient.post<FarmerJournalRES[number]>(ENDPOINTS.FARMER.JOURNAL, entry, {
     headers: portalHeaders("farmer"),
   });
+}
+
+export function getJournalDetail(id: string, signal?: AbortSignal) {
+  return apiClient.get<FarmerJournalRES[number]>(
+    `${ENDPOINTS.FARMER.JOURNAL}/${encodeURIComponent(id)}`, { signal },
+  );
+}
+
+export function updateJournalAnalysis(id: string, action: "confirm" | "retry", body: Record<string, unknown>) {
+  return apiClient.post<FarmerJournalRES[number]>(
+    `${ENDPOINTS.FARMER.AI}/${encodeURIComponent(id)}/${action}`, body,
+  );
+}
+
+export async function uploadJournalMedia(file: File): Promise<string> {
+  const response = await fetch("/api/journal-media", {
+    method: "POST",
+    headers: {
+      "Content-Type": file.type || "application/octet-stream",
+      "X-File-Name": encodeURIComponent(file.name),
+    },
+    body: file,
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok || typeof data?.url !== "string")
+    throw new Error(data?.message ?? "Chưa tải được tệp.");
+  return data.url;
+}
+
+export function editJournal(id: string, description: string) {
+  return apiClient.patch<FarmerJournalRES[number]>(
+    `${ENDPOINTS.FARMER.JOURNAL}/${encodeURIComponent(id)}`, { description },
+  );
 }

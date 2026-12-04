@@ -26,7 +26,7 @@ export function HarvestDetail({ id }: { id: string }) {
     : null;
 
   return (
-    <section className="mx-auto max-w-3xl">
+    <section className="mx-auto max-w-[1440px]">
       <Link href="/harvest" className="inline-flex items-center gap-2 text-sm font-bold text-[#347858]"><ArrowLeft className="size-4" aria-hidden="true" />Quay lại thu hoạch</Link>
       <h1 className="my-5 text-3xl font-black">{harvest?.plotName ? "Thu hoạch · " + harvest.plotName : "Chi tiết đợt thu hoạch"}</h1>
       {query.isPending && <LoadingContent label="Đang tải đợt thu hoạch…" />}

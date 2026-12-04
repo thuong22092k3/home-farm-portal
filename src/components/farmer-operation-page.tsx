@@ -1,5 +1,6 @@
 "use client";
 
+import { ListPagination, pageMeta, useLocalPage } from "@/components/list-pagination";
 import { LoadingContent } from "@/components/loading-content";
 
 import Image from "next/image";
@@ -19,7 +20,7 @@ function farmerMetrics(endpoint:string,data:unknown):string[]{
     "farmer/plots":[text(items.length),text(items.filter(i=>i.status==="ADOPTED"||i.status==="GROWING").length),text(items.filter(i=>i.status==="AVAILABLE").length),text(items.filter(i=>i.status==="PENDING_APPROVAL").length)],
     "farmer/journal":[text(items.length),text(items.filter(i=>i.syncStatus==="SYNCED").length),text(items.filter(i=>i.syncStatus!=="SYNCED").length),text(items.filter(i=>i.aiAnalysisStatus==="COMPLETED").length)],
     "farmer/iot":[text(apiEntities(object.readings).at(0)?.temperature,"—")+"°C",text(apiEntities(object.readings).at(0)?.soilMoisture,"—")+"%",text(apiEntities(object.readings).at(0)?.ph,"—"),text(apiEntities(object.alerts).length)],
-    "farmer/ai":[text(items.length),text(items.filter(i=>typeof i.fruitCount==="number" || typeof i.detectedFruitCount==="number").length),text(items.filter(i=>i.farmerValidation).length),text(items.filter(i=>i.diseaseRisk).length)],
+    "farmer/ai":[text(items.length),text(items.filter(i=>typeof i.fruitCount==="number" || typeof i.detectedFruitCount==="number").length),text(items.filter(i=>i.farmerValidation).length),text(items.filter(i=>i.aiAnalysisStatus==="FAILED").length)],
     "farmer/livestreams":[text(items.length),text(items.reduce((sum,i)=>sum+apiNumber(i.viewerCount),0)),text(items.filter(i=>i.status==="LIVE").length),text(items.filter(i=>i.status==="PENDING_APPROVAL").length)],
     "farmer/harvests":[text(apiEntities(object.upcomingPlots).length),text(apiEntities(object.harvests).reduce((sum,i)=>sum+apiNumber(i.actualYieldKg),0))+" kg",text(apiEntities(object.qualityChecks).length),text(apiEntities(object.harvests).filter(i=>i.status==="QA_PASSED").length)],
     "farmer/wallet":[formatMoney(object.balance),text(apiEntities(object.entries).length),text(apiEntities(object.payouts).filter(i=>i.status==="REQUESTED").length),text(apiEntities(object.payouts).filter(i=>i.status==="APPROVED").length)],
@@ -33,9 +34,9 @@ function farmerRecords(data:unknown, endpoint:string, plots:ApiEntity[]):WorkIte
   const isPlot = endpoint === "farmer/plots";
   const isJournal = endpoint === "farmer/journal";
   const isFruitAnalysis = endpoint === "farmer/ai";
-  return apiEntities(data).slice(0, isPlot ? undefined : 10).map((item)=>{
+  return apiEntities(data).map((item)=>{
     const plot = plots.find((entry) => entry.id === item.plotId);
-    const plotName = plot ? text(plot.name ?? plot.cropType) : "Lô trồng";
+    const plotName = text(item.plotName ?? plot?.name ?? plot?.cropType, "Lô trồng");
     const photo = Array.isArray(item.mediaUrls) ? item.mediaUrls.find((value) => typeof value === "string" && /^https?:\/\//i.test(value) && !/[?&]image=[^&]+\.bin(?:&|$)/.test(value)) : undefined;
     return {
     photo: isFruitAnalysis && typeof item.fruitCountImageUrl === "string" ? item.fruitCountImageUrl : isJournal ? photo : isPlot && Array.isArray(item.imageUrls) && typeof item.imageUrls[0] === "string" ? item.imageUrls[0] : undefined,
@@ -44,12 +45,20 @@ function farmerRecords(data:unknown, endpoint:string, plots:ApiEntity[]):WorkIte
     meta: isOrder ? [text(item.orderCode ?? item.code ?? item.id).slice(0, 8), formatDate(item.createdAt), formatMoney(item.total)].join(" · ") :
       isJournal ? [formatDate(item.occurredAt ?? item.createdAt), text(item.description, "")].filter(Boolean).join(" · ") :
       [item.season,item.region,item.email,item.expectedHarvestAt?`Thu hoạch ${formatDate(item.expectedHarvestAt)}`:null].filter(Boolean).map(String).join(" · ")||text(item.id),
-    status: isOrder || isJournal || isPlot ? portalStatusLabel(item.status ?? item.syncStatus) : text(item.status ?? item.syncStatus, "Đã tải"),
+    status: isFruitAnalysis ? (typeof item.confirmedFruitCount === "number" ? "Đã xác nhận"
+      : item.aiAnalysisStatus === "FAILED" ? "Cần thử lại"
+      : item.aiAnalysisStatus === "COMPLETED" ? "Chờ xác nhận"
+      : "Đang đếm quả") : isOrder || isJournal || isPlot ? portalStatusLabel(item.status ?? item.syncStatus) : text(item.status ?? item.syncStatus, "Đã tải"),
     };
   });
 }
 
-export function FarmerOperationPage({ endpoint, query, icon, eyebrow, title, description, metrics, featureTitle, featureCopy, image="/images/orchard-farmer.jpg", action, actionHref, plots = [], mode="default" }:{ endpoint:string; query:UseQueryResult<unknown>; icon:LucideIcon; eyebrow:string; title:string; description:string; metrics:Pick<Metric, "label" | "tone">[]; featureTitle:string; featureCopy:string; image?:string; action?:string; actionHref?:string; plots?:ApiEntity[]; mode?:"default"|"journal"|"iot"|"ai" }){
+export function FarmerOperationPage({ endpoint, query, icon, eyebrow, title, description, metrics, featureTitle, featureCopy, image="/images/orchard-farmer.jpg", action, actionHref, plots = [], mode="default", onPageChange }:{ endpoint:string; query:UseQueryResult<unknown>; icon:LucideIcon; eyebrow:string; title:string; description:string; metrics:Pick<Metric, "label" | "tone">[]; featureTitle:string; featureCopy:string; image?:string; action?:string; actionHref?:string; plots?:ApiEntity[]; mode?:"default"|"journal"|"iot"|"ai"; onPageChange?:(page:number)=>void }){
+
+  const payload = unwrapPortalList(query.data);
+  const items = farmerRecords(payload, endpoint, plots);
+  const local = useLocalPage(items);
+  const server = onPageChange ? pageMeta(query.data) : undefined;
 
   if (query.isPending) return <LoadingContent />;
   if (query.isError) return (
@@ -57,11 +66,10 @@ export function FarmerOperationPage({ endpoint, query, icon, eyebrow, title, des
       Không tải được dữ liệu. <button type="button" className="font-bold underline" onClick={() => query.refetch()}>Thử lại</button>
     </div>
   );
-  const payload = unwrapPortalList(query.data);
   const values = farmerMetrics(endpoint, payload);
   const visibleMetrics = metrics.map((metric, index) => ({
     label: metric.label, tone: metric.tone, value: values[index] ?? "—",
   }));
-  const visibleItems = farmerRecords(payload, endpoint, plots);
-  return <div className="mx-auto max-w-[1380px]"><FarmerPageHeader icon={icon} eyebrow={eyebrow} title={title} description={description} action={action} actionHref={actionHref}/><ApiStatus /><MetricStrip items={visibleMetrics}/><div className="mt-6 grid gap-6 xl:grid-cols-[1.08fr_.92fr]"><WorkList title="Dữ liệu mới nhất" items={visibleItems} empty="Chưa có dữ liệu trên API cho mục này."/><section className="relative min-h-[390px] overflow-hidden rounded-2xl bg-[#153f30] text-white"><Image src={image} fill sizes="(max-width:1280px) 100vw,45vw" alt="Vườn cây đang được chăm sóc" className="object-cover opacity-45"/><div className="absolute inset-0 bg-gradient-to-t from-[#102f25] via-[#153f30]/45 to-transparent"/><div className="relative flex h-full min-h-[390px] flex-col justify-between p-6 sm:p-8"><div className="flex items-center justify-between"><StatusPill tone={mode==="ai"?"blue":"green"}>{mode==="iot"?"● DỮ LIỆU CẢM BIẾN":mode==="ai"?"AI · TANSTACK QUERY":endpoint==="farmer/orders"?"Xác nhận nhận nuôi":"API · TANSTACK QUERY"}</StatusPill><div className="flex items-center gap-2 text-[10px] font-bold text-white/70"><Wifi className="size-4"/>Đã đồng bộ</div></div><div><h2 className="max-w-lg text-3xl font-black leading-tight tracking-[-.04em]">{featureTitle}</h2><p className="mt-3 max-w-xl text-sm leading-6 text-white/70">{featureCopy}</p>{mode==="journal"&&<div className="mt-5 flex flex-wrap gap-2">{[[Camera,"Chụp ảnh"],[Mic,"Nói để ghi"],[WifiOff,"Lưu ngoại tuyến"]].map(([Icon,label])=>{const C=Icon as LucideIcon;return <button key={label as string} className="inline-flex items-center gap-2 rounded-lg bg-white/12 px-3.5 py-2 text-xs font-bold backdrop-blur"><C className="size-4"/>{label as string}</button>})}</div>}<div className="mt-6 flex items-center gap-2 text-xs font-black uppercase tracking-[.12em] text-[#d6eda9]"><MapPin className="size-4"/> Vườn xanh Lâm Đồng <ChevronRight className="size-4"/></div></div></div></section></div></div>;
+  const visibleItems = server ? items : local.items;
+  return <div className="mx-auto max-w-[1380px]"><FarmerPageHeader icon={icon} eyebrow={eyebrow} title={title} description={description} action={action} actionHref={actionHref}/><ApiStatus />{server && <p className="mt-3 text-xs">Thống kê trên trang hiện tại</p>}<MetricStrip items={visibleMetrics}/><div className="mt-6 grid gap-6 xl:grid-cols-[1.08fr_.92fr]"><div><WorkList title="Danh sách" items={visibleItems} empty="Chưa có dữ liệu cho mục này."/><ListPagination pagination={server ?? local.pagination} onPageChange={server && onPageChange ? onPageChange : local.setPage}/></div><section className="relative min-h-[390px] overflow-hidden rounded-2xl bg-[#153f30] text-white"><Image src={image} fill sizes="(max-width:1280px) 100vw,45vw" alt="Vườn cây đang được chăm sóc" className="object-cover opacity-45"/><div className="absolute inset-0 bg-gradient-to-t from-[#102f25] via-[#153f30]/45 to-transparent"/><div className="relative flex h-full min-h-[390px] flex-col justify-between p-6 sm:p-8"><div className="flex items-center justify-between"><StatusPill tone={mode==="ai"?"blue":"green"}>{mode==="iot"?"● DỮ LIỆU CẢM BIẾN":mode==="ai"?"AI · TANSTACK QUERY":endpoint==="farmer/orders"?"Xác nhận nhận nuôi":"API · TANSTACK QUERY"}</StatusPill><div className="flex items-center gap-2 text-[10px] font-bold text-white/70"><Wifi className="size-4"/>Đã đồng bộ</div></div><div><h2 className="max-w-lg text-3xl font-black leading-tight tracking-[-.04em]">{featureTitle}</h2><p className="mt-3 max-w-xl text-sm leading-6 text-white/70">{featureCopy}</p>{mode==="journal"&&<div className="mt-5 flex flex-wrap gap-2">{[[Camera,"Chụp ảnh"],[Mic,"Nói để ghi"],[WifiOff,"Lưu ngoại tuyến"]].map(([Icon,label])=>{const C=Icon as LucideIcon;return <button key={label as string} className="inline-flex items-center gap-2 rounded-lg bg-white/12 px-3.5 py-2 text-xs font-bold backdrop-blur"><C className="size-4"/>{label as string}</button>})}</div>}<div className="mt-6 flex items-center gap-2 text-xs font-black uppercase tracking-[.12em] text-[#d6eda9]"><MapPin className="size-4"/> Vườn xanh Lâm Đồng <ChevronRight className="size-4"/></div></div></div></section></div></div>;
 }

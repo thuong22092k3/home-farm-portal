@@ -1,5 +1,6 @@
 "use client";
 
+import { ListPagination, useLocalPage } from "@/components/list-pagination";
 import { LoadingContent } from "@/components/loading-content";
 
 import { PackageCheck } from "lucide-react";
@@ -12,6 +13,7 @@ export default function HarvestPage() {
   const query = useFarmerHarvestsQuery();
   const data = query.data;
   const harvests = data?.harvests ?? [];
+  const page = useLocalPage([...harvests].sort((a, b) => String(b.harvestedAt).localeCompare(String(a.harvestedAt))));
 
   return (
     <section className="mx-auto max-w-6xl">
@@ -32,13 +34,14 @@ export default function HarvestPage() {
           ]} />
           <div className="mt-6">
             <WorkList title="Đợt thu hoạch" empty="Nhà vườn chưa ghi nhận đợt thu hoạch nào." items={
-              [...harvests].sort((a, b) => String(b.harvestedAt).localeCompare(String(a.harvestedAt))).map((harvest) => ({
+              page.items.map((harvest) => ({
                 title: harvest.plotName ?? "Đợt thu hoạch",
                 meta: formatDate(harvest.harvestedAt) + " · " + harvest.actualYieldKg + " kg",
                 status: harvestStatus(harvest),
                 href: "/harvest/" + encodeURIComponent(harvest.id),
               }))
             } />
+            <ListPagination pagination={page.pagination} onPageChange={page.setPage} />
           </div>
         </>
       )}
