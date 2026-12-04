@@ -1,5 +1,6 @@
 "use client";
 
+import { logoutPortal } from "@/data/api/apiClient";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -10,7 +11,6 @@ import {
   ChevronRight,
   LogOut,
   Menu,
-  Repeat2,
   Settings,
   Shield,
   UserRound,
@@ -103,13 +103,16 @@ export function AdminNavigation() {
         )}
       </div>
       <div className="border-t border-white/10 p-3">
-        <Link
-          href="/roles"
-          className="mb-2 flex h-10 items-center gap-3 rounded-lg px-3 text-sm font-semibold text-white/65 hover:bg-white/8 hover:text-white"
+        <button
+          type="button"
+          onClick={() => void logoutPortal()}
+          aria-label={"Đăng xuất"}
+          title={"Đăng xuất"}
+          className="mb-2 flex h-10 w-full items-center gap-3 rounded-lg px-3 text-sm font-semibold text-white/65 hover:bg-white/8 hover:text-white"
         >
-          <Repeat2 className="size-[18px] text-[#a9c987]" />
-          {!collapsed && "Chuyển vai trò"}
-        </Link>
+          <LogOut aria-hidden="true" className="size-[18px] shrink-0 text-[#cde49f]" />
+          {!collapsed && "Đăng xuất"}
+        </button>
         <div className="flex items-center gap-3 rounded-lg bg-white/6 p-2">
           <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#d8eea9] text-xs font-black text-[#1a503a]">
             AD
@@ -124,11 +127,10 @@ export function AdminNavigation() {
           )}
         </div>
         {!collapsed && (
-          <div className="mt-2 grid grid-cols-3 gap-1">
+          <div className="mt-2 grid grid-cols-2 gap-1">
             {[
               [UserRound, "Hồ sơ"],
               [Settings, "Cài đặt"],
-              [LogOut, "Đăng xuất"],
             ].map(([Icon, label]) => {
               const C = Icon as typeof UserRound;
               return (

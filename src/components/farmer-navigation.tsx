@@ -1,5 +1,6 @@
 "use client";
 
+import { logoutPortal } from "@/data/api/apiClient";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
@@ -9,7 +10,6 @@ import {
   ChevronRight,
   LogOut,
   Menu,
-  Repeat2,
   Settings,
   UserRound,
   X,
@@ -87,13 +87,16 @@ export function FarmerNavigation({ messages }: FarmerNavigationProps) {
       </div>
 
       <div className="border-t border-white/10 p-3">
-        <Link
-          href="/roles"
-          className="mb-2 flex h-10 items-center gap-3 rounded-lg px-3 text-sm font-semibold text-white/65 hover:bg-white/8 hover:text-white"
+        <button
+          type="button"
+          onClick={() => void logoutPortal()}
+          aria-label={messages.logout}
+          title={messages.logout}
+          className="mb-2 flex h-10 w-full items-center gap-3 rounded-lg px-3 text-sm font-semibold text-white/65 hover:bg-white/8 hover:text-white"
         >
-          <Repeat2 className="size-[18px] text-[#cde49f]" />
-          {!collapsed && "Chuyển vai trò"}
-        </Link>
+          <LogOut aria-hidden="true" className="size-[18px] shrink-0 text-[#cde49f]" />
+          {!collapsed && messages.logout}
+        </button>
         <div className="flex items-center gap-3 rounded-lg bg-white/6 p-2">
           <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#eadfc7] text-xs font-black text-[#745f38]">
             UH
@@ -110,11 +113,10 @@ export function FarmerNavigation({ messages }: FarmerNavigationProps) {
           )}
         </div>
         {!collapsed && (
-          <div className="mt-2 grid grid-cols-3 gap-1">
+          <div className="mt-2 grid grid-cols-2 gap-1">
             {[
               [UserRound, messages.profile],
               [Settings, messages.settings],
-              [LogOut, messages.logout],
             ].map(([Icon, label]) => (
               <button
                 key={label as string}
