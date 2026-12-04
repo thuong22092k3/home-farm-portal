@@ -1,5 +1,6 @@
 "use client";
 
+import { ListPagination, listPageSize, useListPage } from "@/components/list-pagination";
 import { LoadingContent } from "@/components/loading-content";
 
 import Link from "next/link";
@@ -9,16 +10,17 @@ import { text } from "@/data/api/api.utils";
 import { useNewFarmerOrdersQuery } from "@/data/api/farmer-orders/farmer-orders.hooks";
 
 export default function NewOrdersPage() {
-  const query = useNewFarmerOrdersQuery();
+  const { page, setPage } = useListPage();
+  const query = useNewFarmerOrdersQuery({ page, size: listPageSize });
   const items = (query.data?.data ?? []).flatMap((order) => order.id ? [{
     title: text(order.orderCode ?? order.code ?? order.id),
-    meta: text(order.plotId),
+    meta: text(order.plotName ?? order.plotId),
     status: "Chờ xác nhận",
     href: "/orders/" + encodeURIComponent(order.id),
   }] : []);
 
   return (
-    <section className="mx-auto max-w-5xl">
+    <section className="mx-auto max-w-[1440px]">
       <Link href="/orders" className="inline-flex items-center gap-2 rounded-lg border border-[#183f31]/15 bg-white px-4 py-2.5 text-sm font-bold text-[#347858]">
         <ArrowLeft aria-hidden="true" className="size-4" />
         Quay lại đơn nhận nuôi
@@ -27,6 +29,7 @@ export default function NewOrdersPage() {
       {query.isPending && <LoadingContent label="Đang tải đơn mới…" />}
       {query.isError && <p role="alert" className="text-red-700">Không tải được danh sách đơn mới. Vui lòng thử lại.</p>}
       {query.isSuccess && <WorkList title="Chờ xác nhận" items={items} empty="Hiện chưa có đơn nào chờ xác nhận." />}
+      <ListPagination pagination={query.data} onPageChange={setPage} />
     </section>
   );
 }

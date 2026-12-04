@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -10,6 +10,8 @@ export const runtime = "nodejs";
 
 const aws = promisify(execFile);
 const maxBytes = 5 * 1024 * 1024;
+const localDirectory = join(tmpdir(), "homefarm-journal-local");
+const types = { jpg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif", bin: "application/octet-stream" };
 
 function isLocalDemo(request: NextRequest) {
   return process.env.NODE_ENV === "development" &&
@@ -55,7 +57,6 @@ export async function POST(request: NextRequest) {
     : signature === "89504e470d0a1a0a" ? "png"
     : bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP" ? "webp"
     : ["GIF87a", "GIF89a"].includes(bytes.toString("ascii", 0, 6)) ? "gif" : "bin";
-  const types = { jpg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif", bin: "application/octet-stream" };
   let filename = "tep-dinh-kem";
   try {
     filename = decodeURIComponent(request.headers.get("x-file-name") ?? filename)
@@ -66,14 +67,19 @@ export async function POST(request: NextRequest) {
   const encodedName = encodeURIComponent(Buffer.from(filename).toString()).replace(/['()*]/g, (char) => "%" + char.charCodeAt(0).toString(16));
   const disposition = extension === "bin" ? "attachment; filename*=UTF-8''" + encodedName : "inline";
   const name = randomUUID() + "." + extension;
+  const url = new URL("/api/journal-media", "http://" + request.headers.get("host"));
+  url.searchParams.set("image", name);
+  if (extension === "bin") url.searchParams.set("filename", filename);
+  if (process.env.HOMEFARM_MEDIA_LOCAL === "true") {
+    await mkdir(localDirectory, { recursive: true, mode: 0o700 });
+    await writeFile(join(localDirectory, name), bytes, { mode: 0o600, flag: "wx" });
+    return NextResponse.json({ url: url.href }, { status: 201 });
+  }
   const directory = await mkdtemp(join(tmpdir(), "homefarm-media-"));
   try {
     const file = join(directory, name);
     await writeFile(file, bytes);
     await s3(["s3", "cp", file, objectUri(name), "--content-type", types[extension], "--content-disposition", disposition, "--only-show-errors"]);
-    const url = new URL("/api/journal-media", "http://" + request.headers.get("host"));
-    url.searchParams.set("image", name);
-    if (extension === "bin") url.searchParams.set("filename", filename);
     return NextResponse.json({ url: url.href }, { status: 201 });
   } catch (error) {
     return storageError(error);
@@ -87,6 +93,21 @@ export async function GET(request: NextRequest) {
   const name = request.nextUrl.searchParams.get("image") ?? "";
   if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.(jpg|png|webp|gif|bin)$/.test(name)) {
     return new Response(null, { status: 404 });
+  }
+  if (process.env.HOMEFARM_MEDIA_LOCAL === "true") {
+    try {
+      const bytes = await readFile(join(localDirectory, name));
+      const extension = name.split(".").pop() as keyof typeof types;
+      return new Response(new Uint8Array(bytes), {
+        headers: {
+          "Content-Type": types[extension],
+          "Cache-Control": "no-store",
+          ...(extension === "bin" ? { "Content-Disposition": "attachment" } : {}),
+        },
+      });
+    } catch {
+      return new Response(null, { status: 404 });
+    }
   }
   try {
     const { stdout } = await s3(["s3", "presign", objectUri(name), "--expires-in", "300"]);

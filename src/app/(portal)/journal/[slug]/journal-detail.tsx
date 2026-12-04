@@ -3,18 +3,64 @@
 import { LoadingContent } from "@/components/loading-content";
 
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
+import { useState, type FormEvent } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 import { JournalPhoto } from "@/components/journal-photo";
 import { StatusPill } from "@/components/farmer-page";
 import { portalStatusLabel, text } from "@/data/api/api.utils";
-import { useFarmerJournalQuery } from "@/data/api/farmer-journal/farmer-journal.hooks";
+import { editJournal, getJournalDetail, updateJournalAnalysis, uploadJournalMedia } from "@/data/api/farmer-journal/farmer-journal.api";
+import { growthStages } from "@/data/api/farmer-journal/growth-stage";
 import { getFarmerPlotsAPI } from "@/data/api/farmer-plots/farmer-plots.api";
 import { QUERY_KEYS } from "@/lib/constants/query-keys.constant";
 
 export function JournalDetail({ id }: { id: string }) {
-  const journal = useFarmerJournalQuery({ id });
-  const entry = journal.data?.data.find((item) => item.id === id);
+  const queryClient = useQueryClient();
+  const queryKey = [...QUERY_KEYS.FARMER.JOURNAL, "detail", id];
+  const journal = useQuery({
+    queryKey,
+    queryFn: ({ signal }) => getJournalDetail(id, signal),
+    refetchInterval: ({ state }) => ["PENDING", "PROCESSING"].includes(String(state.data?.aiAnalysisStatus)) ? 3000 : false,
+  });
+  const entry = journal.data;
+  const [draft, setDraft] = useState<string | null>(null);
+  const edit = useMutation({
+    mutationFn: (description: string) => editJournal(id, description),
+    onSuccess: (result) => {
+      queryClient.setQueryData(queryKey, result);
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.FARMER.JOURNAL });
+      setDraft(null);
+    },
+  });
+  const [corrected, setCorrected] = useState<string | null>(null);
+  const [replacement, setReplacement] = useState<File | null>(null);
+  const analysis = useMutation({
+    mutationFn: async (input: { count: number } | { file: File | null }) => {
+      if ("count" in input) return updateJournalAnalysis(id, "confirm", {
+        confirmedFruitCount: input.count,
+        fruitCount: entry?.fruitCount ?? null,
+        imageUrl: entry?.fruitCountImageUrl,
+      });
+      return updateJournalAnalysis(id, "retry", {
+        ...(input.file ? { imageUrl: await uploadJournalMedia(input.file) } : {}),
+      });
+    },
+    onSuccess: (result) => {
+      queryClient.setQueryData(queryKey, result);
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.FARMER.JOURNAL });
+      setCorrected(null);
+      setReplacement(null);
+    },
+  });
+  const stage = growthStages[entry?.growthStage as keyof typeof growthStages];
+  const count = typeof entry?.confirmedFruitCount === "number" ? entry.confirmedFruitCount :
+    typeof entry?.fruitCount === "number" ? entry.fruitCount : undefined;
+  function confirmCount(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const value = corrected ?? (count === undefined ? "" : String(count));
+    if (/^\d+$/.test(value) && Number.isSafeInteger(Number(value)))
+      analysis.mutate({ count: Number(value) });
+  }
   const plotId = text(entry?.plotId, "");
   const plot = useQuery({
     queryKey: [...QUERY_KEYS.FARMER.PLOTS, "detail", plotId],
@@ -32,8 +78,8 @@ export function JournalDetail({ id }: { id: string }) {
     new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" }).format(date);
 
   return (
-    <section className="mx-auto max-w-4xl">
-      <Link href="/journal" className="inline-flex items-center gap-2 text-sm font-bold text-[#347858]">
+    <section className="mx-auto max-w-[1440px]">
+      <Link href={plotId ? `/journal?plotId=${encodeURIComponent(plotId)}` : "/journal"} className="inline-flex items-center gap-2 text-sm font-bold text-[#347858]">
         <ArrowLeft aria-hidden="true" className="size-4" />
         Quay lại nhật ký
       </Link>
@@ -51,14 +97,63 @@ export function JournalDetail({ id }: { id: string }) {
             <div><dt className="font-bold">Lô trồng</dt><dd>{text(plot.data?.name ?? plot.data?.cropType, plot.isPending && plotId ? "Đang tải…" : "Chưa có tên lô")}</dd></div>
             <div><dt className="font-bold">Thời gian thực hiện</dt><dd>{time}</dd></div>
           </dl>
-          {typeof entry.fruitCount === "number" && typeof entry.fruitCountImageUrl === "string" && (
-            <p className="mb-5 rounded-lg bg-[#edf4e9] px-4 py-3 text-sm font-semibold text-[#28654c]">
-              AI nhận diện {entry.fruitCount} quả trên cây trong <a className="underline" href={photos.find((photo) => photo === entry.fruitCountImageUrl)}>ảnh đã phân tích</a>.
-            </p>
+          {stage && <p className="mb-4 text-sm"><strong>Giai đoạn cây</strong> · {stage}</p>}
+          {typeof entry.fruitCountImageUrl === "string" && (
+            <section className="mb-5 space-y-3 rounded-lg bg-[#edf4e9] p-4 text-sm">
+              <h3 className="font-bold">Đếm quả trong ảnh</h3>
+              {["PENDING", "PROCESSING"].includes(String(entry.aiAnalysisStatus)) &&
+                <p role="status">Ảnh đang chờ hoặc đang được phân tích. Bạn có thể quay lại sau.</p>}
+              {entry.aiAnalysisStatus === "FAILED" && <p>Chưa phân tích được ảnh. Bạn có thể thử lại hoặc nhập số đếm thủ công.</p>}
+              {entry.aiAnalysisStatus === "COMPLETED" && typeof entry.fruitCount === "number" && (
+                <p>{entry.fruitCount === 0 ? "AI chưa nhận diện được quả" : `AI nhận diện ${entry.fruitCount} quả`} trong <a className="underline" href={entry.fruitCountImageUrl}>ảnh đã chọn</a>.</p>
+              )}
+              {typeof entry.confirmedFruitCount === "number" && <p role="status">Đã xác nhận {entry.confirmedFruitCount} quả nhìn thấy trong ảnh.</p>}
+              {["FAILED", "COMPLETED"].includes(String(entry.aiAnalysisStatus)) && (
+                <>
+                  <form onSubmit={confirmCount} className="flex flex-wrap items-end gap-2">
+                    <label className="grid gap-1">Số quả nhìn thấy
+                      <input type="number" min={0} step={1} required
+                        className="w-36 rounded border bg-white p-2"
+                        value={corrected ?? count ?? ""} onChange={(event) => setCorrected(event.target.value)} />
+                    </label>
+                    <button type="submit" disabled={analysis.isPending} className="rounded bg-[#153f30] px-3 py-2 font-semibold text-white">Xác nhận số đếm</button>
+                    {entry.aiAnalysisStatus === "FAILED" && <button type="button" disabled={analysis.isPending}
+                      onClick={() => analysis.mutate({ file: null })} className="px-2 py-2 underline">Thử lại</button>}
+                  </form>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="grid gap-1">Đổi ảnh phân tích
+                      <input type="file" accept="image/jpeg,image/png,image/webp" disabled={analysis.isPending}
+                        onChange={(event) => setReplacement(event.target.files?.[0] ?? null)} />
+                    </label>
+                    <button type="button" disabled={analysis.isPending || !replacement}
+                      onClick={() => analysis.mutate({ file: replacement })} className="underline disabled:opacity-50">Đếm ảnh mới</button>
+                  </div>
+                </>
+              )}
+              {analysis.isError && <p role="alert" className="text-red-700">Không cập nhật được kết quả. Kiểm tra ảnh hoặc tải lại trang rồi thử lại.</p>}
+            </section>
           )}
-          {entry.aiAnalysisStatus === "FAILED" && <p className="mb-5 text-sm">Chưa phân tích được ảnh để đếm quả.</p>}
-          <h3 className="font-bold">Nội dung</h3>
-          <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6">{text(entry.description, "Chưa có nội dung.")}</p>
+          <div className="mt-4 flex flex-wrap gap-3">
+            <Link className="font-semibold underline" href={typeof entry.orderId === "string" ? `/orders/${encodeURIComponent(entry.orderId)}` : `/orders?plotId=${encodeURIComponent(plotId)}`}>
+              {typeof entry.orderId === "string" ? "Mở đơn liên quan" : "Xem các đơn của lô"}
+            </Link>
+            <Link className="font-semibold underline" href={`/journal/new?${new URLSearchParams({ plotId, ...(typeof entry.orderId === "string" ? { orderId: entry.orderId } : {}) })}`}>Thêm nhật ký cho lô</Link>
+          </div>
+          <div className="mt-5 flex flex-wrap items-center gap-3">
+            <h3 className="font-bold">Nội dung</h3>
+            {draft === null && <button type="button" className="text-sm underline" onClick={() => setDraft(text(entry.description, ""))}>Sửa nội dung</button>}
+          </div>
+          {draft === null ? <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6">{text(entry.description, "Chưa có nội dung.")}</p> : (
+            <form className="mt-2 space-y-2" onSubmit={(event) => { event.preventDefault(); if (draft.trim()) edit.mutate(draft); }}>
+              <textarea aria-label="Nội dung nhật ký" rows={4} maxLength={2000} value={draft} disabled={edit.isPending}
+                onChange={(event) => setDraft(event.target.value)} className="w-full rounded border p-3" />
+              <div className="flex gap-3">
+                <button type="submit" disabled={edit.isPending || !draft.trim()} className="rounded bg-[#153f30] px-3 py-2 text-white">Lưu nội dung</button>
+                <button type="button" disabled={edit.isPending} onClick={() => setDraft(null)} className="underline">Hủy</button>
+              </div>
+              {edit.isError && <p role="alert" className="text-red-700">Chưa lưu được nội dung. Thử lại.</p>}
+            </form>
+          )}
           {photos.length > 0 && (
             <div className="mt-6 space-y-3">
               <h3 className="font-bold">Tệp đính kèm</h3>

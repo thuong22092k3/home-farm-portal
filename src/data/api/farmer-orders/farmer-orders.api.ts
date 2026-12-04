@@ -24,8 +24,9 @@ export const confirmFarmerOrderAPI = (id: string) =>
     { headers: portalHeaders("farmer") },
   );
 
-export const getNewFarmerOrdersAPI = (signal?: AbortSignal) =>
+export const getNewFarmerOrdersAPI = (params: BasePaginationRequest<FarmerOrdersREQ>, signal?: AbortSignal) =>
   apiClient.get<BasePaginationResponse<FarmerOrdersRES>>(ENDPOINTS.FARMER.ORDERS + "/new", {
     headers: portalHeaders("farmer"),
+    params,
     signal,
   });

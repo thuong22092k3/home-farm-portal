@@ -37,7 +37,7 @@ export function AdminEntityDetail({ section, id }: { section: "orders" | "partne
     ["Chứng nhận", Array.isArray(record.certifications) ? record.certifications.join(", ") : undefined],
   ]);
   const images = portalImageUrls(record?.imageUrls);
-  return <section className="mx-auto max-w-5xl space-y-5">
+  return <section className="mx-auto max-w-[1440px] space-y-5">
     <Link href={`/admin/${section}`} className="font-bold text-[#347858]">← {isOrder ? "Đơn hàng" : "Nhà vườn và HTX"}</Link>
     <h1 className="text-3xl font-black">{text(record?.[isOrder ? "cropName" : "name"], isOrder ? "Chi tiết đơn hàng" : "Chi tiết đối tác")}</h1>
     {query.isPending && <LoadingContent />}

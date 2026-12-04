@@ -36,7 +36,7 @@ export function InspectionDetail({ id }: { id: string }) {
   }
 
   return (
-    <section className="mx-auto max-w-2xl">
+    <section className="mx-auto max-w-[1440px]">
       <Link href="/admin/compliance" className="inline-flex items-center gap-2 text-sm font-bold text-[#347858]"><ArrowLeft className="size-4" aria-hidden="true" />Quay lại QA/QC</Link>
       <h1 className="my-5 text-3xl font-black">Chi tiết phiếu kiểm định</h1>
       {query.isPending && <LoadingContent label="Đang tải phiếu…" />}

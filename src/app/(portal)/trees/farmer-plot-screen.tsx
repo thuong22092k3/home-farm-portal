@@ -147,7 +147,7 @@ export function FarmerPlotScreen({ id }: { id?: string }) {
   const query = useQuery({ queryKey: plotKey(id), queryFn: () => getFarmerPlotAPI(id!), enabled: Boolean(id) });
   const [editing, setEditing] = useState(false);
   const plot = query.data;
-  return <section className="mx-auto max-w-5xl space-y-5">
+  return <section className="mx-auto max-w-[1440px] space-y-5">
     <Link href="/trees" className="font-bold text-[#347858]">← Cây và lô trồng</Link>
     <h1 className="text-3xl font-black">{id ? plot?.cropType ?? "Hồ sơ cây và lô trồng" : "Thêm cây hoặc lô trồng"}</h1>
     {!id ? <PlotForm close={() => {}} /> :
@@ -161,6 +161,7 @@ export function FarmerPlotScreen({ id }: { id?: string }) {
             <div><dt>Mùa vụ</dt><dd>{plot.season}</dd></div>
             <div><dt>Giá theo vụ</dt><dd>{formatMoney(plot.price)}</dd></div>
             <div><dt>Thu hoạch dự kiến</dt><dd>{formatDate(plot.expectedHarvestAt)}</dd></div>
+            <div><Link className="font-semibold underline" href={`/journal/new?plotId=${encodeURIComponent(id)}`}>Thêm nhật ký cho lô này</Link></div>
             <div><dt>Nhật ký gần nhất</dt><dd>{text(plot.latestDiary?.title ?? plot.latestDiary?.description ?? plot.latestDiary?.activityType, "Chưa có nhật ký")}</dd></div>
             <div><dt>Độ ẩm đất</dt><dd>{typeof plot.latestReading?.soilMoisture === "number" ? plot.latestReading.soilMoisture + "%" : "Chưa có số đo"}</dd></div>
           </dl>

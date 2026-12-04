@@ -28,7 +28,7 @@ export function ApprovalDetail({ id }: { id: string }) {
   const hasFarm = ["PLOT", "PARTNER", "FARMER_REGISTRATION"].includes(text(item?.type));
   const location = [...new Set([resource?.address, resource?.region].filter(Boolean))].join(", ");
 
-  return <section className="mx-auto max-w-5xl space-y-5">
+  return <section className="mx-auto max-w-[1440px] space-y-5">
     <Link href="/admin/approvals" className="font-bold text-[#347858]">← Hàng chờ phê duyệt</Link>
     <h1 className="text-3xl font-black">{text(item?.subject, type)}</h1>
     {query.isPending && <LoadingContent label="Đang tải hồ sơ…" />}
