@@ -1,4 +1,4 @@
-import { PortalSignIn } from "@/components/portal-sign-in";
+import { PortalAuthGate } from "@/components/portal-sign-in";
 import type { ReactNode } from "react";
 import { FarmerNavigation } from "@/components/farmer-navigation";
 import { FarmerBottomTabs } from "@/components/farmer-bottom-tabs";
@@ -12,7 +12,7 @@ export default async function PortalLayout({
   const { common } = getMessages("vi");
 
   return (
-    <PortalSignIn role="farmer">
+    <PortalAuthGate role="farmer">
     <div className="portal-shell min-h-screen">
       <FarmerNavigation messages={common} />
       <main className="portal-main min-h-screen px-4 pb-28 pt-20 sm:px-8 lg:px-10 lg:pb-12 lg:pt-24">
@@ -20,6 +20,6 @@ export default async function PortalLayout({
       </main>
       <FarmerBottomTabs />
     </div>
-    </PortalSignIn>
+    </PortalAuthGate>
   );
 }
