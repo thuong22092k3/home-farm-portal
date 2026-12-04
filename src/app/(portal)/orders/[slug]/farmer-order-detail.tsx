@@ -3,7 +3,7 @@
 import { LoadingContent } from "@/components/loading-content";
 
 import Image from "next/image";
-import { PROTOTYPE_USER_IDS } from "@/lib/constants/auth.constant";
+import { portalSession } from "@/data/api/apiClient";
 import { OrderConversation } from "@/components/order-conversation";
 import Link from "next/link";
 import { ArrowLeft, CheckCircle2, MapPin } from "lucide-react";
@@ -92,7 +92,7 @@ export function FarmerOrderDetail({ id }: { id: string }) {
           </div>
         </div>
       )}
-      {order && <OrderConversation orderId={id} viewerId={PROTOTYPE_USER_IDS.farmer} />}
+      {order && <OrderConversation orderId={id} viewerId={portalSession()?.user.id ?? ""} />}
     </section>
   );
 }
