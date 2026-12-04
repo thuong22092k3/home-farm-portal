@@ -11,7 +11,7 @@ import { FarmerPageHeader, WorkList } from "@/components/farmer-page";
 import { createInspectionAPI } from "@/data/api/admin-compliance/admin-compliance.api";
 import { useAdminComplianceQuery } from "@/data/api/admin-compliance/admin-compliance.hooks";
 import { formatDate, portalImageUrls, text } from "@/data/api/api.utils";
-import { PROTOTYPE_USER_IDS } from "@/lib/constants/auth.constant";
+import { portalSession } from "@/data/api/apiClient";
 import type { ApiEntity } from "@/data/api/types/base.type";
 import { QUERY_KEYS } from "@/lib/constants/query-keys.constant";
 
@@ -20,7 +20,7 @@ export default function CompliancePage() {
   const router = useRouter();
   const cache = useQueryClient();
   const create = useMutation({
-    mutationFn: (harvestId: string) => createInspectionAPI({ harvestId, inspectorId: PROTOTYPE_USER_IDS.admin }),
+    mutationFn: (harvestId: string) => createInspectionAPI({ harvestId, inspectorId: portalSession()?.user.id ?? "" }),
     onSuccess: async (check) => {
       await cache.invalidateQueries({ queryKey: QUERY_KEYS.ADMIN.COMPLIANCE });
       if (check.id) router.push("/admin/compliance/" + encodeURIComponent(check.id));
