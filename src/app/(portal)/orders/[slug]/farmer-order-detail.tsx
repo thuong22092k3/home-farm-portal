@@ -72,6 +72,11 @@ export function FarmerOrderDetail({ id }: { id: string }) {
             <span className="inline-flex rounded-full bg-[#e3efd9] px-3 py-1 text-sm font-bold text-[#285c44]">{order.handedOverAt && ["HARVESTED", "FULFILLING"].includes(order.status) ? "Đã bàn giao" : statusLabel(order.status)}</span>
             <dl className="mt-4 divide-y divide-[#183f31]/10 text-sm">
               <div className="py-4"><dt className="font-bold">Mã đơn</dt><dd className="mt-1 break-all">{text(order.orderCode ?? order.code ?? order.id)}</dd></div>
+              {order.adoptionKind && <div className="py-4"><dt className="font-bold">Phạm vi nhận nuôi</dt><dd>{order.adoptionKind === "TREE_GROUP" ? `${order.adoptedTreeIds?.length ?? 0} cây${(order.adoptionLotIds?.length ?? 0) > 1 ? ` ở ${order.adoptionLotIds?.length} lô` : " cùng lô"}` : order.adoptionKind === "LOT" ? `Cả lô${order.adoptedTreeIds?.length ? ` · ${order.adoptedTreeIds.length} cây` : ""}` : "Một cây"}</dd></div>}
+              {order.harvestActual && <div className="py-4">
+                <dt className="font-bold">{order.harvestActual.finalized ? "Tổng thực thu đã chốt" : "Thực thu đến hiện tại"}</dt>
+                <dd>{order.harvestActual.fruitCount === undefined ? "" : `${order.harvestActual.fruitCount} trái · `}{order.harvestActual.yieldKg} kg</dd>
+              </div>}
               <div className="py-4"><dt className="font-bold">Thanh toán</dt><dd className="mt-1">{text(order.paymentMethod)} · {order.payment ? statusLabel(order.payment.status) : "Chưa có giao dịch"}</dd></div>
             </dl>
             {canConfirm && !confirmation.isSuccess && (
@@ -95,11 +100,14 @@ export function FarmerOrderDetail({ id }: { id: string }) {
       {order && (
         <section className="my-6 rounded-2xl border border-[#183f31]/12 bg-white p-6 sm:p-8">
           <h2 className="text-xl font-bold">Nhật ký chăm sóc</h2>
-          <p className="mb-4 mt-1 text-sm">Xem các cập nhật của lô {plotName}.</p>
+          <p className="mb-4 mt-1 text-sm">Xem các cập nhật của {plotName}.</p>
           <div className="flex flex-wrap gap-3">
-            <Link className="rounded-lg border px-4 py-2 font-semibold" href={`/journal?${new URLSearchParams({ plotId: order.plotId, orderId: id })}`}>Xem nhật ký của lô</Link>
+            {order.harvestId ? <Link className="rounded-lg border px-4 py-2 font-semibold" href={`/harvest/${encodeURIComponent(order.harvestId)}`}>Xem thu hoạch</Link> :
+              ["CONFIRMED", "GROWING", "READY_TO_HARVEST"].includes(order.status) &&
+              <Link className="rounded-lg border px-4 py-2 font-semibold" href={`/harvest/new?orderId=${encodeURIComponent(id)}`}>Ghi thu hoạch</Link>}
+            <Link className="rounded-lg border px-4 py-2 font-semibold" href={`/journal?${new URLSearchParams({ plotId: order.adoptionLotId ?? order.plotId, orderId: id })}`}>Xem nhật ký cây hoặc lô</Link>
             {["CONFIRMED", "GROWING", "READY_TO_HARVEST", "HARVESTED", "FULFILLING", "SHIPPING", "COMPLETED"].includes(order.status) &&
-              <Link className="rounded-lg bg-[#153f30] px-4 py-2 font-semibold text-white" href={`/journal/new?${new URLSearchParams({ plotId: order.plotId, orderId: id })}`}>Tạo nhật ký</Link>}
+              <Link className="rounded-lg bg-[#153f30] px-4 py-2 font-semibold text-white" href={`/journal/new?${new URLSearchParams({ plotId: order.adoptionLotId ?? order.plotId, orderId: id })}`}>Tạo nhật ký</Link>}
           </div>
         </section>
       )}

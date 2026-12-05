@@ -40,6 +40,8 @@ function storageError(error: unknown) {
 }
 
 export async function POST(request: NextRequest) {
+  if (process.env.HOMEFARM_MEDIA_SHARED_DB === "neon")
+    return NextResponse.json({ message: "Chạy make dev DB=memory để thử tải ảnh localhost. Nhật ký Neon cần URL ảnh dùng được trực tuyến." }, { status: 409 });
   if (!isLocalDemo(request) || request.headers.get("origin") !== "http://" + request.headers.get("host")) {
     return new Response(null, { status: 403 });
   }

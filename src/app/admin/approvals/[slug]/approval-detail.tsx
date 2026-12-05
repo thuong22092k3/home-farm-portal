@@ -33,7 +33,11 @@ export function ApprovalDetail({ id }: { id: string }) {
     <h1 className="text-3xl font-black">{text(item?.subject, type)}</h1>
     {query.isPending && <LoadingContent label="Đang tải hồ sơ…" />}
     {query.isError && <p role="alert">Không tải được hồ sơ. <button type="button" className="underline" onClick={() => query.refetch()}>Thử lại</button></p>}
-    {item && <article className="space-y-5 rounded-xl border border-[#d8e1d3] bg-white p-6">
+    {item && <article className="space-y-5 rounded-md border border-[#d8e1d3] bg-white p-6">
+      {item.type === "PLOT" && <div className="relative h-44 overflow-hidden rounded-md sm:h-60">
+        <Image src={images[0] || "/images/orchard-farmer.jpg"} alt={images[0] ? "Ảnh hồ sơ" : "Ảnh minh họa nhà vườn"} fill unoptimized sizes="(max-width: 640px) 100vw, 80vw" className="object-cover" />
+        <p className="absolute bottom-3 left-3 rounded-sm bg-white px-3 py-1 text-sm font-semibold">{approvalStatusLabel(item.status)}</p>
+      </div>}
       <dl className="grid gap-4 text-sm sm:grid-cols-2 [&_dt]:font-bold">
         <div><dt>Nội dung cần duyệt</dt><dd>{type}</dd></div>
         <div><dt>Trạng thái</dt><dd>{approvalStatusLabel(item.status)}</dd></div>
@@ -42,6 +46,7 @@ export function ApprovalDetail({ id }: { id: string }) {
         {hasFarm && <>
           <div><dt>Chủ vườn</dt><dd>{text(resource?.ownerName, "Chưa cập nhật")}</dd></div>
           <div><dt>Tên vườn</dt><dd>{text(resource?.farmName, "Chưa cập nhật")}</dd></div>
+          {item.type === "PLOT" && <div><dt>Lô chứa cây</dt><dd>{text(resource?.parentLotName, "—")}</dd></div>}
           <div><dt>Địa chỉ / khu vực</dt><dd>{location || "Chưa cập nhật"}</dd></div>
         </>}
         {resource?.season != null && <div><dt>Mùa vụ</dt><dd>{text(resource.season)}</dd></div>}
@@ -50,22 +55,22 @@ export function ApprovalDetail({ id }: { id: string }) {
         {item.decidedAt != null && <div><dt>Ngày xử lý</dt><dd>{formatDate(item.decidedAt)}</dd></div>}
         {item.decisionNote != null && <div><dt>Ghi chú quyết định</dt><dd className="whitespace-pre-wrap">{text(item.decisionNote)}</dd></div>}
       </dl>
-      {!!images.length && <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {[...new Set(images)].map((url, index) => <div key={url} className="relative aspect-[3/2] overflow-hidden rounded-lg">
+      {images.length > (item.type === "PLOT" ? 1 : 0) && <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        {[...new Set(item.type === "PLOT" ? images.slice(1) : images)].map((url, index) => <div key={url} className="relative aspect-[3/2] overflow-hidden rounded-md">
           <Image src={url} alt={`Ảnh hồ sơ ${index + 1}`} fill unoptimized sizes="(max-width: 640px) 50vw, 300px" className="object-cover" />
         </div>)}
       </div>}
       {item.status === "PENDING" && <div className="space-y-3 border-t border-[#d8e1d3] pt-4">
-        {item.type === "PLOT" && <p className="text-sm">Sau khi duyệt, cây hoặc lô sẽ mở nhận nuôi ở mục Khám phá.</p>}
+        {item.type === "PLOT" && <p className="text-sm">Hồ sơ được duyệt sẽ xuất hiện trên sơ đồ vườn. Cây thuộc lô chỉ được duyệt khi lô đang mở nhận nuôi.</p>}
         <label className="block text-sm font-bold">Ghi chú quyết định
           <textarea value={note} onChange={(event) => setNote(event.target.value)} disabled={decision.isPending}
-            rows={3} maxLength={2000} className="mt-1 block w-full rounded-lg border border-[#d8e1d3] p-2 font-normal" />
+            rows={3} maxLength={2000} className="mt-1 block w-full rounded-md border border-[#d8e1d3] p-2 font-normal" />
         </label>
         <div className="flex flex-wrap gap-3">
           <button type="button" disabled={decision.isPending || decision.isSuccess} onClick={() => decision.mutate("APPROVED")}
-            className="rounded-lg bg-[#153f30] px-5 py-2.5 text-sm font-bold text-white disabled:opacity-50">Phê duyệt</button>
+            className="rounded-md bg-[#153f30] px-5 py-2.5 text-sm font-bold text-white disabled:opacity-50">Phê duyệt</button>
           <button type="button" disabled={decision.isPending || decision.isSuccess} onClick={() => decision.mutate("REJECTED")}
-            className="rounded-lg border border-red-200 px-5 py-2.5 text-sm font-bold text-red-700 disabled:opacity-50">Từ chối</button>
+            className="rounded-md border border-red-200 px-5 py-2.5 text-sm font-bold text-red-700 disabled:opacity-50">Từ chối</button>
         </div>
       </div>}
       {decision.isPending && <p role="status">Đang lưu quyết định…</p>}

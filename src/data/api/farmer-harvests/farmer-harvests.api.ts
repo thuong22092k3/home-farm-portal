@@ -8,9 +8,12 @@ export const getFarmerHarvestsAPI = (signal?: AbortSignal): Promise<FarmerHarves
     signal,
   });
 
-export const createFarmerHarvestAPI = (body: { orderId: string; actualYieldKg: number; imageUrls?: string[]; note?: string }) =>
+export const createFarmerHarvestAPI = (body: { orderId: string; actualYieldKg: number; actualFruitCount?: number; batchId?: string; treeHarvests?: { treeId: string; fruitCount: number; yieldKg: number }[]; finalize?: boolean; imageUrls?: string[]; note?: string }) =>
   apiClient.post<FarmerHarvest>(ENDPOINTS.FARMER.HARVESTS, body, { headers: portalHeaders("farmer") });
 
 export const updateHarvestProgressAPI = ({ id, step }: { id: string; step: "PACKED" | "HANDED_OVER" }) =>
   apiClient.patch<FarmerHarvest>(ENDPOINTS.FARMER.HARVESTS + "/" + encodeURIComponent(id) + "/progress",
     { step }, { headers: portalHeaders("farmer") });
+
+export const finalizeFarmerHarvestAPI = (id: string) =>
+  apiClient.post<FarmerHarvest>(`${ENDPOINTS.FARMER.HARVESTS}/${encodeURIComponent(id)}/finalize`, {}, { headers: portalHeaders("farmer") });
