@@ -1,5 +1,6 @@
 "use client";
 
+import { uploadJournalMedia } from "@/data/api/farmer-journal/farmer-journal.api";
 import { PhotoCamera } from "@/components/photo-camera";
 import { LoadingContent } from "@/components/loading-content";
 
@@ -51,12 +52,7 @@ export default function NewHarvestPage({ searchParams }: { searchParams: Promise
       for (const file of files) {
         let url = uploaded.current.get(file);
         if (!url) {
-          const response = await fetch("/api/journal-media", {
-            method: "POST", headers: { "Content-Type": file.type, "X-File-Name": encodeURIComponent(file.name) }, body: file,
-          });
-          const result = await response.json();
-          if (!response.ok || typeof result.url !== "string") throw new Error(result.message ?? "Không tải được ảnh minh chứng.");
-          url = result.url as string;
+          url = await uploadJournalMedia(file);
           uploaded.current.set(file, url);
         }
         imageUrls.push(url);

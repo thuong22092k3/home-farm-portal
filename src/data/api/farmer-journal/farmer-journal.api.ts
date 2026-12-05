@@ -36,13 +36,25 @@ export function getJournalDetail(id: string, signal?: AbortSignal) {
   );
 }
 
-export function updateJournalAnalysis(id: string, action: "confirm" | "retry", body: Record<string, unknown>) {
+export function updateJournalAnalysis(id: string, action: "confirm" | "retry" | "run", body: Record<string, unknown>) {
   return apiClient.post<FarmerJournalRES[number]>(
     `${ENDPOINTS.FARMER.AI}/${encodeURIComponent(id)}/${action}`, body,
+    { headers: portalHeaders("farmer"), ...(action === "run" ? { timeout: 65_000 } : {}) },
   );
 }
 
 export async function uploadJournalMedia(file: File): Promise<string> {
+  if (process.env.NODE_ENV === "production" || process.env.NEXT_PUBLIC_HOMEFARM_S3_UPLOAD === "true") {
+    const signed = await apiClient.post<{ uploadUrl: string; url: string; fields: Record<string, string> }>(
+      "farmer/media/upload", { contentType: file.type, size: file.size }, { headers: portalHeaders("farmer") },
+    );
+    const form = new FormData();
+    for (const [key, value] of Object.entries(signed.fields)) form.append(key, value);
+    form.append("file", file);
+    const response = await fetch(signed.uploadUrl, { method: "POST", body: form });
+    if (!response.ok) throw new Error("Không tải được ảnh lên S3.");
+    return signed.url;
+  }
   const response = await fetch("/api/journal-media", {
     method: "POST",
     headers: {
