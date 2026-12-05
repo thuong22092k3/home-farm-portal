@@ -51,8 +51,24 @@ export async function uploadJournalMedia(file: File): Promise<string> {
     const form = new FormData();
     for (const [key, value] of Object.entries(signed.fields)) form.append(key, value);
     form.append("file", file);
-    const response = await fetch(signed.uploadUrl, { method: "POST", body: form });
-    if (!response.ok) throw new Error("Không tải được ảnh lên S3.");
+    let response: Response;
+    try {
+      response = await fetch(signed.uploadUrl, { method: "POST", body: form });
+    } catch {
+      throw new Error("Không kết nối được S3 từ trình duyệt. Kiểm tra mạng và CORS cho địa chỉ Farmer Portal.");
+    }
+    if (!response.ok) {
+      const body = await response.text().catch(() => "");
+      const code = /<Code>([A-Za-z0-9]+)<\/Code>/.exec(body)?.[1];
+      const reason = {
+        AccessDenied: "Kiểm tra quyền s3:PutObject trên public/media/* của khóa AWS mà API đang dùng.",
+        InvalidAccessKeyId: "Khóa AWS mà API đang dùng không hợp lệ.",
+        SignatureDoesNotMatch: "Kiểm tra Access Key ID, Secret Access Key và vùng của bucket.",
+        ExpiredToken: "Phiên AWS đã hết hạn. Cập nhật khóa và token phiên.",
+        InvalidToken: "Kiểm tra token phiên AWS của API.",
+      }[code ?? ""];
+      throw new Error(`S3 từ chối tải ảnh (HTTP ${response.status}${code ? `, ${code}` : ""}).${reason ? ` ${reason}` : ""}`);
+    }
     return signed.url;
   }
   const response = await fetch("/api/journal-media", {

@@ -4,7 +4,7 @@ import { PhotoCamera } from "@/components/photo-camera";
 import { LoadingContent } from "@/components/loading-content";
 
 import Link from "next/link";
-import { ArrowLeft, Camera, Upload } from "lucide-react";
+import { ArrowLeft, Camera, Save, Upload, WifiOff } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createFarmerJournalAPI, uploadJournalMedia } from "@/data/api/farmer-journal/farmer-journal.api";
@@ -14,6 +14,9 @@ import { useFarmerPlotsQuery } from "@/data/api/farmer-plots/farmer-plots.hooks"
 import { growthStages, supportsFruitCount } from "@/data/api/farmer-journal/growth-stage";
 import { QUERY_KEYS } from "@/lib/constants/query-keys.constant";
 
+import { portalSession } from "@/data/api/apiClient";
+import { readJournalDraft, removeJournalDraft, saveJournalDraft, type JournalDraft } from "./journal-draft";
+
 const inputClass = "mt-2 w-full rounded-lg border border-[#183f31]/20 bg-white ps-3 py-2.5 font-normal";
 
 export function JournalForm({ initialPlotId, orderId }: { initialPlotId?: string; orderId?: string }) {
@@ -21,6 +24,15 @@ export function JournalForm({ initialPlotId, orderId }: { initialPlotId?: string
   const [photoPreview, setPhotoPreview] = useState("");
   const [camera, setCamera] = useState(false);
   const uploaded = useRef<{ file: File; url: string } | null>(null);
+  const [draft, setDraft] = useState<JournalDraft>();
+  const [draftLoaded, setDraftLoaded] = useState(false);
+  const [restored, setRestored] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [online, setOnline] = useState(true);
+  const [draftError, setDraftError] = useState("");
+  const draftKey = useRef<string | undefined>(undefined);
+  const submitting = useRef(false);
+  const form = useRef<HTMLFormElement>(null);
   const [page, setPage] = useState(1);
   const [plotId, setPlotId] = useState(initialPlotId ?? "");
   const [growthStage, setGrowthStage] = useState("");
@@ -29,14 +41,13 @@ export function JournalForm({ initialPlotId, orderId }: { initialPlotId?: string
   const attempt = useRef<{ content: string; syncId: string } | null>(null);
   const plots = useFarmerPlotsQuery({ page });
   const plotOptions = plots.data?.data ?? [];
-  const initialPlot = useQuery({
-    queryKey: [...QUERY_KEYS.FARMER.PLOTS, "detail", initialPlotId],
-    enabled: !!initialPlotId && !plotOptions.some((plot) => plot.id === initialPlotId),
-    queryFn: () => getFarmerPlotAPI(initialPlotId!),
+  const plotDetail = useQuery({
+    queryKey: [...QUERY_KEYS.FARMER.PLOTS, "detail", plotId],
+    enabled: !!plotId && !plotOptions.some((plot) => plot.id === plotId),
+    queryFn: () => getFarmerPlotAPI(plotId),
   });
-  const selectedInitialPlot = initialPlot.data;
-  const options = selectedInitialPlot && !plotOptions.some((plot) => plot.id === initialPlotId)
-    ? [selectedInitialPlot, ...plotOptions] : plotOptions;
+  const options = plotDetail.data?.id === plotId && !plotOptions.some((plot) => plot.id === plotId)
+    ? [plotDetail.data, ...plotOptions] : plotOptions;
   const selectedPlot = options.find((plot) => plot.id === plotId);
   const fruitStage = growthStage === "FRUITING" || growthStage === "NEAR_HARVEST";
   const isLot = selectedPlot?.kind === "LOT";
@@ -76,6 +87,90 @@ export function JournalForm({ initialPlotId, orderId }: { initialPlotId?: string
     return () => URL.revokeObjectURL(photoPreview);
   }, [photoPreview]);
 
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    update();
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const farmerId = portalSession("farmer")?.user.id;
+    const key = farmerId ? JSON.stringify([farmerId, orderId ?? null, initialPlotId ?? null]) : undefined;
+    draftKey.current = key;
+    const read = key ? readJournalDraft(key) : Promise.resolve(undefined);
+    void read.then((saved) => {
+      if (active) {
+        setDraft(saved);
+        setDraftLoaded(true);
+      }
+    }).catch(() => {
+      if (active) {
+        setDraftError("Không đọc được bản nháp trên thiết bị này.");
+        setDraftLoaded(true);
+      }
+    });
+    return () => { active = false; };
+  }, [initialPlotId, orderId]);
+
+  function currentDraft(data: FormData): JournalDraft {
+    return {
+      plotId, growthStage, countFruit, observations, aiTreeId, representative, photo,
+      uploadedUrl: photo && uploaded.current?.file === photo ? uploaded.current.url : undefined,
+      attempt: attempt.current,
+      activityType: String(data.get("activityType") ?? "WATERING"),
+      occurredAt: String(data.get("occurredAt") ?? ""),
+      description: String(data.get("description") ?? ""),
+      media: String(data.get("media") ?? ""),
+      savedAt: Date.now(),
+    };
+  }
+
+  async function persistDraft(data: FormData) {
+    const key = draftKey.current;
+    setSaving(true);
+    setDraftError("");
+    try {
+      if (!key) throw new Error("Missing farmer session");
+      const value = currentDraft(data);
+      await saveJournalDraft(key, value);
+      setDraft(value);
+      setRestored(true);
+    } catch {
+      setDraftError("Chưa lưu được bản nháp trên thiết bị. Hãy giữ trang này mở và thử lưu lại.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function restoreDraft(saved: JournalDraft) {
+    if (!form.current) return;
+    const { elements } = form.current;
+    for (const name of ["activityType", "occurredAt", "description", "media"] as const) {
+      const field = elements.namedItem(name) as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | null;
+      if (field) {
+        field.value = saved[name];
+        const details = field.closest("details");
+        if (details && saved[name]) details.open = true;
+      }
+    }
+    setPlotId(saved.plotId);
+    setGrowthStage(saved.growthStage);
+    setObservations(saved.observations);
+    setAiTreeId(saved.aiTreeId);
+    setRepresentative(saved.representative);
+    choosePhoto(saved.photo);
+    setCountFruit(saved.countFruit);
+    attempt.current = saved.attempt;
+    uploaded.current = saved.photo && saved.uploadedUrl ? { file: saved.photo, url: saved.uploadedUrl } : null;
+    setRestored(true);
+  }
+
   function choosePhoto(file: File | null) {
     attempt.current = null;
     setPhoto(file);
@@ -84,6 +179,7 @@ export function JournalForm({ initialPlotId, orderId }: { initialPlotId?: string
   }
 
   const journal = useMutation({
+    networkMode: "always",
     mutationFn: async ({ analyze, ...entry }: Parameters<typeof createFarmerJournalAPI>[0] & { analyze: boolean }) => {
       if (!photo) return createFarmerJournalAPI(entry);
       if (uploaded.current?.file !== photo)
@@ -94,12 +190,20 @@ export function JournalForm({ initialPlotId, orderId }: { initialPlotId?: string
         ...(analyze ? { fruitCountImageUrl: uploaded.current.url } : {}),
       });
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.FARMER.JOURNAL }),
+    onSuccess: async () => {
+      const key = draftKey.current;
+      if (key) {
+        await removeJournalDraft(key).catch(() => {
+          setDraftError("Đã gửi nhật ký nhưng chưa xóa được bản nháp trên thiết bị.");
+        });
+      }
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.FARMER.JOURNAL });
+    },
   });
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!selectedPlot || !plotId || journal.isPending || journal.isSuccess || camera) return;
+    if (!selectedPlot || !plotId || submitting.current || journal.isSuccess || camera) return;
 
     const data = new FormData(event.currentTarget);
     const description = String(data.get("description") ?? "").trim();
@@ -142,7 +246,16 @@ export function JournalForm({ initialPlotId, orderId }: { initialPlotId?: string
     if (attempt.current?.content !== content) {
       attempt.current = { content, syncId: crypto.randomUUID() };
     }
-    journal.mutate({ ...entry, syncId: attempt.current.syncId });
+    const entryToSend = { ...entry, syncId: attempt.current.syncId };
+    submitting.current = true;
+    try {
+      await persistDraft(data);
+      if (navigator.onLine) await journal.mutateAsync(entryToSend);
+    } catch {
+      // The mutation displays the send error and the saved draft can be retried.
+    } finally {
+      submitting.current = false;
+    }
   }
 
   return (
@@ -154,13 +267,26 @@ export function JournalForm({ initialPlotId, orderId }: { initialPlotId?: string
       {journal.isSuccess ? (
         <div className="rounded-xl border border-[#183f31]/15 bg-white p-6">
           <p role="status" className="mb-4 font-bold text-[#347858]">Đã gửi nhật ký.</p>
+          {draftError && <p role="status" className="mb-3 text-sm text-amber-800">{draftError}</p>}
           {journal.data.aiAnalysisStatus === "PENDING" && <p className="mb-3 text-sm">Ảnh đang chờ đếm quả.</p>}
           {journal.data.id && <Link href={`/journal/${journal.data.id}`} className="mr-4 underline">Xem nhật ký vừa gửi</Link>}
           <Link href="/journal" className="underline">Xem danh sách nhật ký</Link>
         </div>
       ) : (
-        <form onSubmit={submit} className="rounded-xl border border-[#183f31]/15 bg-white p-6">
-          <fieldset disabled={journal.isPending} className="space-y-5">
+        <form ref={form} onSubmit={submit} className="rounded-xl border border-[#183f31]/15 bg-white p-6">
+          <fieldset disabled={journal.isPending || saving || !draftLoaded} className="space-y-5">
+            {!online && (
+              <p role="status" className="flex items-start gap-2 rounded-md bg-amber-50 p-3 text-sm text-amber-900">
+                <WifiOff aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                Đang mất kết nối. Bạn vẫn có thể lưu bản nháp kèm ảnh, rồi mở lại và gửi khi có mạng.
+              </p>
+            )}
+            {draft && !restored && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-[#edf4e9] p-3 text-sm">
+                <span>Có bản nháp từ lần ghi trước trên thiết bị này.</span>
+                <button type="button" className="font-bold underline" onClick={() => restoreDraft(draft)}>Mở bản nháp</button>
+              </div>
+            )}
             <label className="block text-sm font-bold">
               Cây hoặc lô
               <select className={inputClass + " pe-10"} value={plotId} disabled={!!orderId} onChange={(event) => { setPlotId(event.target.value); setCountFruit(false); setObservations([]); setAiTreeId(""); setRepresentative(false); }} required>
@@ -203,7 +329,7 @@ export function JournalForm({ initialPlotId, orderId }: { initialPlotId?: string
                 </button>
                 <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#183f31]/20 px-3 py-2 text-sm font-bold focus-within:ring-2">
                   <Upload aria-hidden="true" className="size-4" /> Chọn tệp
-                  <input className="sr-only" type="file" onChange={(event) => { const file = event.target.files?.[0]; if (file) { choosePhoto(file); setCamera(false); } event.target.value = ""; }} />
+                  <input className="sr-only" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" type="file" onChange={(event) => { const file = event.target.files?.[0]; if (file) { choosePhoto(file); setCamera(false); } event.target.value = ""; }} />
                 </label>
               </div>
               {camera && <PhotoCamera onClose={() => setCamera(false)} onCapture={(file) => {
@@ -216,10 +342,13 @@ export function JournalForm({ initialPlotId, orderId }: { initialPlotId?: string
                 <p className="text-sm">{photo.name} <button type="button" onClick={() => choosePhoto(null)} className="ml-2 underline">Bỏ tệp</button></p>
               </div>}
             </div>
-            <label className="block text-sm font-bold">
-              Liên kết ảnh (không bắt buộc)
-              <input name="media" type="url" className={inputClass} placeholder="https://…" />
-            </label>
+            <details>
+              <summary className="cursor-pointer text-sm font-semibold">Thêm liên kết ảnh</summary>
+              <label className="block text-sm">
+                <span className="sr-only">Liên kết ảnh (không bắt buộc)</span>
+                <input name="media" inputMode="url" className={inputClass} placeholder="https://…" />
+              </label>
+            </details>
             <label className="block text-sm font-bold">
               Giai đoạn cây (không bắt buộc)
               <select className={inputClass + " pe-10"} value={growthStage} onChange={(event) => {
@@ -267,10 +396,21 @@ export function JournalForm({ initialPlotId, orderId }: { initialPlotId?: string
               </div>
             )}
             {validation && <p role="alert" className="text-sm text-red-700">{validation}</p>}
-            {journal.isError && <p role="alert" className="text-sm text-red-700">{journal.error instanceof Error ? journal.error.message : "Chưa gửi được nhật ký. Kiểm tra kết nối và thử lại."}</p>}
-            <button type="submit" disabled={!selectedPlot || journal.isPending || !!camera}
+            {draftError && <p role="alert" className="text-sm text-red-700">{draftError}</p>}
+            {journal.isError && <p role="alert" className="text-sm text-red-700">
+              Gửi lỗi. {journal.error instanceof Error ? journal.error.message : "Kiểm tra kết nối và thử gửi lại."}
+            </p>}
+            {draft && restored && <p role="status" className="text-sm text-[#347858]">
+              Đã lưu nháp lúc {new Date(draft.savedAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })} trên thiết bị này.
+            </p>}
+            <button type="button" disabled={camera} onClick={() => {
+              if (form.current) void persistDraft(new FormData(form.current));
+            }} className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-[#183f31]/20 px-5 py-3 text-sm font-bold">
+              <Save aria-hidden="true" className="size-4" /> {saving ? "Đang lưu…" : "Lưu nháp trên thiết bị"}
+            </button>
+            <button type="submit" disabled={!online || !selectedPlot || journal.isPending || camera}
               className="w-full rounded-lg bg-[#153f30] px-5 py-3 text-sm font-bold text-white disabled:opacity-50">
-              {journal.isPending ? "Đang gửi…" : "Gửi nhật ký"}
+              {journal.isPending ? "Đang gửi…" : journal.isError ? "Thử gửi lại" : "Gửi nhật ký"}
             </button>
           </fieldset>
         </form>
