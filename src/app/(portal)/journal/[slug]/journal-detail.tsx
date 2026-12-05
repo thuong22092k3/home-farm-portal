@@ -20,9 +20,13 @@ export function JournalDetail({ id }: { id: string }) {
   const journal = useQuery({
     queryKey,
     queryFn: ({ signal }) => getJournalDetail(id, signal),
-    refetchInterval: ({ state }) => ["PENDING", "PROCESSING"].includes(String(state.data?.aiAnalysisStatus)) ? 3000 : false,
+    refetchInterval: ({ state }) => state.data?.aiAnalysisStatus === "PROCESSING" ? 3000 : false,
   });
   const entry = journal.data;
+  const processing = entry?.aiAnalysisStatus === "PROCESSING";
+  const leaseExpired = processing && typeof entry.analysisLeaseUntil === "number" &&
+    entry.analysisLeaseUntil <= Date.now();
+  const readyToRun = entry?.aiAnalysisStatus === "PENDING" || leaseExpired;
   const [draft, setDraft] = useState<string | null>(null);
   const edit = useMutation({
     mutationFn: (description: string) => editJournal(id, description),
@@ -35,7 +39,8 @@ export function JournalDetail({ id }: { id: string }) {
   const [corrected, setCorrected] = useState<string | null>(null);
   const [replacement, setReplacement] = useState<File | null>(null);
   const analysis = useMutation({
-    mutationFn: async (input: { count: number } | { file: File | null }) => {
+    mutationFn: async (input: { count: number } | { file: File | null } | { run: true }) => {
+      if ("run" in input) return updateJournalAnalysis(id, "run", {});
       if ("count" in input) return updateJournalAnalysis(id, "confirm", {
         confirmedFruitCount: input.count,
         fruitCount: entry?.fruitCount ?? null,
@@ -101,8 +106,11 @@ export function JournalDetail({ id }: { id: string }) {
           {typeof entry.fruitCountImageUrl === "string" && (
             <section className="mb-5 space-y-3 rounded-lg bg-[#edf4e9] p-4 text-sm">
               <h3 className="font-bold">Đếm quả trong ảnh</h3>
-              {["PENDING", "PROCESSING"].includes(String(entry.aiAnalysisStatus)) &&
-                <p role="status">Ảnh đang chờ hoặc đang được phân tích. Bạn có thể quay lại sau.</p>}
+              {readyToRun && <button type="button" disabled={analysis.isPending}
+                onClick={() => analysis.mutate({ run: true })} className="rounded bg-[#153f30] px-3 py-2 font-semibold text-white">
+                {analysis.isPending ? "Đang dự đoán…" : "Dự đoán số quả"}
+              </button>}
+              {processing && !leaseExpired && <p role="status">Đang phân tích ảnh.</p>}
               {entry.aiAnalysisStatus === "FAILED" && <p>Chưa phân tích được ảnh. Bạn có thể thử lại hoặc nhập số đếm thủ công.</p>}
               {entry.aiAnalysisStatus === "COMPLETED" && typeof entry.fruitCount === "number" && (
                 <p>{entry.fruitCount === 0 ? "AI chưa nhận diện được quả" : `AI nhận diện ${entry.fruitCount} quả`} trong <a className="underline" href={entry.fruitCountImageUrl}>ảnh đã chọn</a>.</p>

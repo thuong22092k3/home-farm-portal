@@ -23,5 +23,5 @@ export const saveFarmerPlotAPI = (data: PlotFormValues, id?: string) => id
   : apiClient.post<{ plot: FarmerPlotRES }>(ENDPOINTS.FARMER.PLOTS, data, options).then(({ plot }) => plot);
 
 
-export const createFarmerFarmAPI = (data: { name: string; region: string }) =>
+export const createFarmerFarmAPI = (data: { name: string; region: string; imageUrl?: string }) =>
   apiClient.post<FarmerFarm>("farmer/farms", { ...data, mapOutline: null }, options);

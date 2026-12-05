@@ -1,5 +1,6 @@
 "use client";
 
+import { uploadJournalMedia } from "@/data/api/farmer-journal/farmer-journal.api";
 import Image from "next/image";
 import Link from "next/link";
 import { Camera, Upload } from "lucide-react";
@@ -69,13 +70,9 @@ function PlotForm({ plot, close, initialFarmId, initialLotId, initialKind }: { p
       for (const file of files) {
         const cached = uploaded.current.get(file);
         if (cached) { imageUrls.push(cached); continue; }
-        const response = await fetch("/api/journal-media", {
-          method: "POST", headers: { "Content-Type": file.type, "X-File-Name": encodeURIComponent(file.name) }, body: file,
-        });
-        const result = await response.json();
-        if (!response.ok || typeof result.url !== "string") throw new Error(text(result.message, "Không tải được ảnh."));
-        uploaded.current.set(file, result.url);
-        imageUrls.push(result.url);
+        const url = await uploadJournalMedia(file);
+        uploaded.current.set(file, url);
+        imageUrls.push(url);
       }
       const parentPlotId = kind === "TREE" ? String(form.get("parentPlotId") ?? plot?.parentPlotId ?? "") || null : null;
       return saveFarmerPlotAPI({
