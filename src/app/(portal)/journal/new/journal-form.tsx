@@ -8,7 +8,8 @@ import { ArrowLeft, Camera, Upload } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createFarmerJournalAPI, uploadJournalMedia } from "@/data/api/farmer-journal/farmer-journal.api";
-import { getFarmerPlotAPI } from "@/data/api/farmer-plots/farmer-plots.api";
+import { getFarmerOrderAPI } from "@/data/api/farmer-orders/farmer-orders.api";
+import { getFarmerPlotAPI, getFarmerPlotsAPI } from "@/data/api/farmer-plots/farmer-plots.api";
 import { useFarmerPlotsQuery } from "@/data/api/farmer-plots/farmer-plots.hooks";
 import { growthStages, supportsFruitCount } from "@/data/api/farmer-journal/growth-stage";
 import { QUERY_KEYS } from "@/lib/constants/query-keys.constant";
@@ -37,8 +38,37 @@ export function JournalForm({ initialPlotId, orderId }: { initialPlotId?: string
   const options = selectedInitialPlot && !plotOptions.some((plot) => plot.id === initialPlotId)
     ? [selectedInitialPlot, ...plotOptions] : plotOptions;
   const selectedPlot = options.find((plot) => plot.id === plotId);
-  const countAvailable = supportsFruitCount(selectedPlot?.cropType) &&
-    (growthStage === "FRUITING" || growthStage === "NEAR_HARVEST");
+  const fruitStage = growthStage === "FRUITING" || growthStage === "NEAR_HARVEST";
+  const isLot = selectedPlot?.kind === "LOT";
+  const [observations, setObservations] = useState<{ treeId: string; count: string }[]>([]);
+  const [aiTreeId, setAiTreeId] = useState("");
+  const [representative, setRepresentative] = useState(false);
+  const journalOrder = useQuery({
+    queryKey: [...QUERY_KEYS.FARMER.ORDERS, "journal-scope", orderId],
+    enabled: Boolean(orderId) && isLot && fruitStage,
+    queryFn: ({ signal }) => getFarmerOrderAPI(orderId!, signal),
+  });
+  const grouped = journalOrder.data?.adoptionKind === "TREE_GROUP";
+  const spansLots = (journalOrder.data?.adoptionLotIds?.length ?? 0) > 1;
+  const scopedIds = journalOrder.data?.adoptedTreeIds;
+  const trees = useQuery({
+    queryKey: [...QUERY_KEYS.FARMER.PLOTS, "journal-lot-trees", plotId],
+    enabled: isLot && fruitStage,
+    queryFn: async ({ signal }) => {
+      const items = [];
+      for (let currentPage = 1; ; currentPage++) {
+        const result = await getFarmerPlotsAPI({ parentPlotId: plotId, page: currentPage, size: 100 }, signal);
+        items.push(...result.data.filter((tree) => ["AVAILABLE", "RESERVED", "ADOPTED", "GROWING", "HARVESTED"].includes(tree.status)));
+        if (!result.hasNext) return items;
+      }
+    },
+  });
+  const visibleTrees: { id: string; name?: string; cropType?: string; lotName?: string }[] =
+    orderId && (journalOrder.isPending || journalOrder.isError) ? [] :
+    grouped && journalOrder.data?.adoptedTrees ? journalOrder.data.adoptedTrees :
+      (trees.data ?? []).filter((tree) => !scopedIds || scopedIds.includes(tree.id));
+  const aiTrees = visibleTrees.filter((tree) => supportsFruitCount(tree.cropType));
+  const countAvailable = fruitStage && (isLot ? aiTrees.length > 0 : supportsFruitCount(selectedPlot?.cropType));
   const photoSuitable = !!photo && ["image/jpeg", "image/png", "image/webp"].includes(photo.type);
   const queryClient = useQueryClient();
   useEffect(() => {
@@ -84,12 +114,25 @@ export function JournalForm({ initialPlotId, orderId }: { initialPlotId?: string
       setValidation("Chọn tệp có dung lượng từ 1 byte đến 5 MB.");
       return;
     }
+    const analyze = countAvailable && photoSuitable && countFruit;
+    const manual = isLot && fruitStage ? observations.map(({ treeId, count }) => ({ treeId, count: Number(count) })) : [];
+    if (isLot && fruitStage && (observations.some(({ treeId, count }) => !treeId || count === "" || !Number.isInteger(Number(count)) || Number(count) < 0 || Number(count) > 100_000) ||
+        new Set(manual.map(({ treeId }) => treeId)).size !== manual.length ||
+        (analyze && (!aiTreeId || manual.some(({ treeId }) => treeId === aiTreeId))))) {
+      setValidation("Chọn đúng cây và nhập một số đếm cho mỗi cây trong lần kiểm tra.");
+      return;
+    }
     setValidation("");
     const entry = {
       plotId,
       ...(orderId && plotId === initialPlotId ? { orderId } : {}),
       growthStage: growthStage || undefined,
-      analyze: countAvailable && photoSuitable && countFruit,
+      analyze,
+      ...(isLot && fruitStage ? {
+        fruitObservations: manual,
+        representativeSample: representative && !spansLots,
+        ...(analyze ? { fruitSampleTreeId: aiTreeId } : {}),
+      } : {}),
       activityType: String(data.get("activityType")),
       description,
       occurredAt: date.toISOString(),
@@ -119,9 +162,9 @@ export function JournalForm({ initialPlotId, orderId }: { initialPlotId?: string
         <form onSubmit={submit} className="rounded-xl border border-[#183f31]/15 bg-white p-6">
           <fieldset disabled={journal.isPending} className="space-y-5">
             <label className="block text-sm font-bold">
-              Lô trồng
-              <select className={inputClass + " pe-10"} value={plotId} disabled={!!orderId} onChange={(event) => { setPlotId(event.target.value); setCountFruit(false); }} required>
-                <option value="">Chọn lô trồng</option>
+              Cây hoặc lô
+              <select className={inputClass + " pe-10"} value={plotId} disabled={!!orderId} onChange={(event) => { setPlotId(event.target.value); setCountFruit(false); setObservations([]); setAiTreeId(""); setRepresentative(false); }} required>
+                <option value="">Chọn cây hoặc lô</option>
                 {options.map((plot) => <option key={plot.id} value={plot.id}>{String(plot.name ?? plot.cropType)} · {plot.season}</option>)}
               </select>
             </label>
@@ -187,6 +230,26 @@ export function JournalForm({ initialPlotId, orderId }: { initialPlotId?: string
                 {Object.entries(growthStages).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
             </label>
+            {isLot && fruitStage && <div className="space-y-3 rounded-lg border border-[#c6d7c7] bg-[#f6f9f3] p-4 text-sm">
+              <h2 className="font-bold">Số trái quan sát {grouped ? "trong nhóm cây của đơn" : "trong lô"}</h2>
+              {journalOrder.isError && <p role="alert">Chưa tải được phạm vi cây của đơn. <button type="button" className="underline" onClick={() => void journalOrder.refetch()}>Thử lại</button></p>}
+              <p>Nhập một số đếm cho mỗi cây được kiểm tra. Nhiều ảnh của cùng một cây có thể chứa các trái trùng nhau.</p>
+              {trees.isPending && <p role="status">Đang tải cây trong lô…</p>}
+              {trees.isError && <p role="alert">Không tải được cây trong lô. <button type="button" className="underline" onClick={() => void trees.refetch()}>Thử lại</button></p>}
+              {observations.map((observation, index) => <div key={index} className="grid gap-2 sm:grid-cols-[1fr_8rem_auto]">
+                <select aria-label={`Cây quan sát ${index + 1}`} value={observation.treeId} onChange={(event) => setObservations(observations.map((row, i) => i === index ? { ...row, treeId: event.target.value } : row))} className={inputClass}>
+                  <option value="">Chọn cây</option>
+                  {visibleTrees.map((tree) => <option key={tree.id} value={tree.id}>{[tree.lotName, tree.name ?? tree.cropType].filter(Boolean).join(" · ")}</option>)}
+                </select>
+                <input aria-label={`Số trái cây ${index + 1}`} type="number" min={0} max={100000} value={observation.count}
+                  onChange={(event) => setObservations(observations.map((row, i) => i === index ? { ...row, count: event.target.value } : row))} className={inputClass} />
+                <button type="button" className="underline" onClick={() => setObservations(observations.filter((_, i) => i !== index))}>Bỏ</button>
+              </div>)}
+              <button type="button" className="font-semibold underline disabled:opacity-50" disabled={observations.length >= visibleTrees.length}
+                onClick={() => setObservations([...observations, { treeId: "", count: "" }])}>Thêm cây đã đếm</button>
+              {spansLots ? <p>Đơn có nhiều lô nên chỉ hiển thị số trái quan sát được.</p> :               <label className="flex items-start gap-2"><input type="checkbox" checked={representative} onChange={(event) => setRepresentative(event.target.checked)} />
+                Mẫu đại diện cho {grouped ? "nhóm cây của đơn" : "lô"}. Cho phép ước tính từ ít nhất 3 cây đã xác nhận.</label>}
+            </div>}
             {countAvailable && (
               <div className="rounded-lg bg-[#edf4e9] p-4 text-sm">
                 <label className="flex items-center gap-2 font-semibold">
@@ -194,6 +257,12 @@ export function JournalForm({ initialPlotId, orderId }: { initialPlotId?: string
                     onChange={(event) => setCountFruit(event.target.checked)} />
                   Đếm quả bằng AI từ ảnh đính kèm
                 </label>
+                {isLot && countFruit && <label className="mt-2 block font-semibold">Cây trong ảnh AI
+                  <select className={inputClass} value={aiTreeId} onChange={(event) => setAiTreeId(event.target.value)}>
+                    <option value="">Chọn cây đã chụp</option>
+                    {aiTrees.map((tree) => <option key={tree.id} value={tree.id}>{[tree.lotName, tree.name ?? tree.cropType].filter(Boolean).join(" · ")}</option>)}
+                  </select>
+                </label>}
                 <p className="mt-1">Chụp hoặc chọn một ảnh JPG, PNG hoặc WebP rõ quả. Bạn có thể duyệt số đếm sau khi gửi nhật ký.</p>
               </div>
             )}

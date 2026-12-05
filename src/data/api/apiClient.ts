@@ -16,27 +16,33 @@ const client = axios.create({ baseURL: API_BASE_URL, timeout: 8000 });
 
 type Tokens = { accessToken: string; refreshToken: string };
 type PortalSession = Tokens & { user: { id: string; role: string } };
-const SESSION_KEY = "home-farm-portal-session";
-let refreshing: Promise<Tokens> | undefined;
+const sessionKey = (role: PortalRole) => `homefarm-${role}-session`;
+const refreshing = new Map<PortalRole, { token: string; promise: Promise<Tokens> }>();
+const currentRole = (): PortalRole =>
+  typeof window !== "undefined" && /^(?:\/admin(?:\/|$)|\/login\/admin(?:\/|$))/.test(window.location.pathname)
+    ? "admin" : "farmer";
+type ScopedConfig = NonNullable<AxiosError["config"]> & { portalRole?: PortalRole; retried?: boolean };
 
-export function portalSession(): PortalSession | null {
+export function portalSession(role = currentRole()): PortalSession | null {
   if (typeof window === "undefined") return null;
   try {
-    return JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "null");
+    return JSON.parse(sessionStorage.getItem(sessionKey(role)) ?? "null");
   } catch {
     return null;
   }
 }
 
-function saveSession(session: PortalSession | null) {
-  if (session) sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
-  else sessionStorage.removeItem(SESSION_KEY);
-  window.dispatchEvent(new Event(SESSION_KEY));
+function saveSession(role: PortalRole, session: PortalSession | null, signedOut = false) {
+  if (session) sessionStorage.setItem(sessionKey(role), JSON.stringify(session));
+  else sessionStorage.removeItem(sessionKey(role));
+  window.dispatchEvent(new CustomEvent<boolean>(sessionKey(role), { detail: signedOut }));
 }
 
-export function watchPortalSession(listener: () => void) {
-  window.addEventListener(SESSION_KEY, listener);
-  return () => window.removeEventListener(SESSION_KEY, listener);
+export function watchPortalSession(role: PortalRole, listener: (signedOut: boolean) => void) {
+  const onChange = (event: Event) =>
+    listener(event instanceof CustomEvent && event.detail === true);
+  window.addEventListener(sessionKey(role), onChange);
+  return () => window.removeEventListener(sessionKey(role), onChange);
 }
 
 export function canUsePortal(session: PortalSession | null, role: PortalRole) {
@@ -52,25 +58,28 @@ export async function loginPortal(
 ) {
   const response = await axios.post<{ data: PortalSession }>(
     `${API_BASE_URL}/auth/login`,
-    { email, password },
+    { email, password, role: role === "admin" ? "ADMIN" : "FARMER" },
     { timeout: 8000 },
   );
   const session = response.data.data;
   if (!canUsePortal(session, role))
     throw new Error("Tài khoản không có quyền truy cập trang này.");
-  saveSession(session);
+  saveSession(role, session);
 }
 
 export async function logoutPortal() {
-  if (refreshing) await refreshing.catch(() => undefined);
-  const session = portalSession();
-  saveSession(null);
+  const role = currentRole();
+  const session = portalSession(role);
+  const active = refreshing.get(role);
+  const inFlight = session && active?.token === session.refreshToken ? active?.promise : undefined;
+  saveSession(role, null, true);
   if (session) {
+    const latest = await inFlight?.catch(() => undefined);
     await axios
       .post(
         `${API_BASE_URL}/auth/logout`,
         {
-          refreshToken: session.refreshToken,
+          refreshToken: latest?.refreshToken ?? session.refreshToken,
         },
         { timeout: 8000 },
       )
@@ -79,8 +88,13 @@ export async function logoutPortal() {
 }
 
 client.interceptors.request.use((config) => {
-  const session = portalSession();
+  const scoped = config as ScopedConfig;
+  const header = config.headers[PORTAL_ROLE_HEADER];
+  const role = scoped.portalRole ?? (header === "admin" || header === "farmer" ? header : currentRole());
+  scoped.portalRole = role;
+  const session = portalSession(role);
   if (session) config.headers.Authorization = `Bearer ${session.accessToken}`;
+  else delete config.headers.Authorization;
   delete config.headers[PORTAL_ROLE_HEADER];
   return config;
 });
@@ -88,43 +102,33 @@ client.interceptors.request.use((config) => {
 client.interceptors.response.use(
   (response) => response,
   async (error: AxiosError<{ message?: string; detail?: string }>) => {
-    const config = error.config as
-      | (NonNullable<AxiosError["config"]> & { retried?: boolean })
-      | undefined;
-    const session = portalSession();
-    if (
-      error.response?.status === 401 &&
-      config &&
-      !config.retried &&
-      session
-    ) {
+    const config = error.config as ScopedConfig | undefined;
+    const role = config?.portalRole ?? currentRole();
+    const session = portalSession(role);
+    if (error.response?.status === 401 && config && !config.retried && session) {
       config.retried = true;
-      if (config.headers.Authorization !== `Bearer ${session.accessToken}`)
-        return client(config);
-      refreshing ??= axios
-        .post<{ data: Tokens }>(
-          `${API_BASE_URL}/auth/refresh`,
-          { refreshToken: session.refreshToken },
-          { timeout: 8000 },
-        )
-        .then((response) => {
-          const tokens = response.data.data;
-          if (portalSession()?.refreshToken === session.refreshToken) {
-            saveSession({ ...session, ...tokens });
-          }
-          return tokens;
-        })
-        .catch((refreshError: unknown) => {
-          if (portalSession()?.refreshToken === session.refreshToken)
-            saveSession(null);
-          throw refreshError;
-        })
-        .finally(() => {
-          refreshing = undefined;
+      if (config.headers.Authorization !== `Bearer ${session.accessToken}`) return client(config);
+      let active = refreshing.get(role);
+      if (active?.token !== session.refreshToken) {
+        const token = session.refreshToken;
+        const promise = axios.post<{ data: Tokens }>(
+          `${API_BASE_URL}/auth/refresh`, { refreshToken: token }, { timeout: 8000 },
+        ).then(({ data }) => {
+          if (portalSession(role)?.refreshToken === token)
+            saveSession(role, { ...session, ...data.data });
+          return data.data;
+        }).catch((error: unknown) => {
+          if (portalSession(role)?.refreshToken === token) saveSession(role, null);
+          throw error;
+        }).finally(() => {
+          if (refreshing.get(role)?.token === token) refreshing.delete(role);
         });
+        active = { token, promise };
+        refreshing.set(role, active);
+      }
       try {
-        await refreshing;
-        if (portalSession()) return client(config);
+        await active.promise;
+        if (portalSession(role)?.user.id === session.user.id) return client(config);
       } catch {
         // Report the original unauthorized response.
       }

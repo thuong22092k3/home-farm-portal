@@ -7,22 +7,31 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Camera, Upload } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState, type FormEvent } from "react";
+import { use, useRef, useState, type FormEvent } from "react";
 import { useFarmerOrdersQuery } from "@/data/api/farmer-orders/farmer-orders.hooks";
 import { useFarmerPlotsQuery } from "@/data/api/farmer-plots/farmer-plots.hooks";
 import { createFarmerHarvestAPI } from "@/data/api/farmer-harvests/farmer-harvests.api";
 import type { ApiErrorResponse } from "@/data/api/apiClient";
 import { QUERY_KEYS } from "@/lib/constants/query-keys.constant";
 
-export default function NewHarvestPage() {
+export default function NewHarvestPage({ searchParams }: { searchParams: Promise<{ orderId?: string }> }) {
+  const { orderId } = use(searchParams);
+  const initialOrderId = typeof orderId === "string" ? orderId : "";
   const router = useRouter();
   const cache = useQueryClient();
   const orders = useFarmerOrdersQuery({ size: 100 });
   const plots = useFarmerPlotsQuery({ size: 100 });
-  const eligible = orders.data?.data.filter((order) => order.id && ["CONFIRMED", "GROWING"].includes(String(order.status))) ?? [];
+  const eligible = orders.data?.data.filter((order) => order.id && ["CONFIRMED", "GROWING", "READY_TO_HARVEST"].includes(String(order.status))) ?? [];
+  const [orderChoice, setOrderChoice] = useState(initialOrderId);
+  const chosenOrder = eligible.find((order) => order.id === orderChoice);
+  const group = chosenOrder?.adoptionKind === "TREE_GROUP" ? chosenOrder : undefined;
+  const groupTrees = Array.isArray(group?.adoptedTrees)
+    ? group.adoptedTrees as { id: string; name: string }[]
+    : Array.isArray(group?.adoptedTreeIds) ? group.adoptedTreeIds.map((id: string) => ({ id, name: id })) : [];
   const [files, setFiles] = useState<File[]>([]);
   const [camera, setCamera] = useState(false);
   const [fileError, setFileError] = useState("");
+  const attempt = useRef<{ content: string; id: string } | null>(null);
   const uploaded = useRef(new Map<File, string>());
   function addFiles(selected: File[]) {
     if (!selected.length) return;
@@ -67,7 +76,24 @@ export default function NewHarvestPage() {
     event.preventDefault();
     if (create.isPending || camera) return;
     const data = new FormData(event.currentTarget);
-    create.mutate({ orderId: String(data.get("orderId")), actualYieldKg: Number(data.get("actualYieldKg")), note: String(data.get("note") ?? "").trim() });
+    const treeHarvests = groupTrees.map(({ id }) => ({
+      treeId: id, fruitCount: Number(data.get(`fruit-${id}`)), yieldKg: Number(data.get(`kg-${id}`)),
+    })).filter(({ fruitCount, yieldKg }) => fruitCount > 0 || yieldKg > 0);
+    if (group && !treeHarvests.some(({ yieldKg }) => yieldKg > 0)) {
+      setFileError("Nhập khối lượng thu hoạch của ít nhất một cây trong đơn.");
+      return;
+    }
+    setFileError("");
+    const input = {
+      orderId: String(data.get("orderId")),
+      actualYieldKg: group ? treeHarvests.reduce((sum, row) => sum + row.yieldKg, 0) : Number(data.get("actualYieldKg")),
+      actualFruitCount: group ? treeHarvests.reduce((sum, row) => sum + row.fruitCount, 0) : Number(data.get("actualFruitCount")),
+      ...(group ? { treeHarvests } : {}), finalize: data.get("finalize") === "on",
+      note: String(data.get("note") ?? "").trim(),
+    };
+    const content = JSON.stringify(input);
+    if (attempt.current?.content !== content) attempt.current = { content, id: crypto.randomUUID() };
+    create.mutate({ ...input, batchId: attempt.current.id });
   }
 
   return (
@@ -81,7 +107,7 @@ export default function NewHarvestPage() {
         <form onSubmit={submit} className="rounded-xl border border-[#183f31]/15 bg-white p-6">
           <fieldset disabled={create.isPending} className="space-y-5">
             <label className="block text-sm font-bold">Đơn nhận nuôi
-              <select name="orderId" required defaultValue="" className="mt-2 w-full rounded-lg border border-[#183f31]/20 py-2.5 ps-3 pe-10 font-normal">
+              <select name="orderId" required value={orderChoice} onChange={(event) => setOrderChoice(event.target.value)} className="mt-2 w-full rounded-lg border border-[#183f31]/20 py-2.5 ps-3 pe-10 font-normal">
                 <option value="">Chọn đơn</option>
                 {eligible.map((order) => {
                   const plot = plots.data?.data.find((item) => item.id === order.plotId);
@@ -89,9 +115,22 @@ export default function NewHarvestPage() {
                 })}
               </select>
             </label>
-            <label className="block text-sm font-bold">Sản lượng thực tế (kg)
-              <input name="actualYieldKg" type="number" required min="0.001" step="any" className="mt-2 w-full rounded-lg border border-[#183f31]/20 p-2.5 font-normal" />
-            </label>
+            {group ? <div className="space-y-3 rounded-md border border-[#c6d7c7] bg-[#edf4e9] p-3 text-sm">
+              <h2 className="font-bold">Thực thu theo từng cây trong đơn</h2>
+              <p>Để trống các cây chưa thu trong đợt này.</p>
+              {groupTrees.map((tree) => <div key={tree.id} className="grid grid-cols-2 gap-2 border-t border-[#c6d7c7] pt-2">
+                <strong className="col-span-2">{tree.name}</strong>
+                <label>Số trái<input name={`fruit-${tree.id}`} type="number" min={0} max={1000000} step={1} className="block w-full rounded border bg-white p-2" /></label>
+                <label>Khối lượng (kg)<input name={`kg-${tree.id}`} type="number" min={0} step="any" className="block w-full rounded border bg-white p-2" /></label>
+              </div>)}
+            </div> : <>
+              <label className="block text-sm font-bold">Số trái thực thu trong đợt này
+                <input name="actualFruitCount" type="number" required min={0} max={1000000} step={1} className="mt-2 w-full rounded-lg border border-[#183f31]/20 p-2.5 font-normal" />
+              </label>
+              <label className="block text-sm font-bold">Khối lượng thực thu trong đợt này (kg)
+                <input name="actualYieldKg" type="number" required min="0.001" step="any" className="mt-2 w-full rounded-lg border border-[#183f31]/20 p-2.5 font-normal" />
+              </label>
+            </>}
             <label className="block text-sm font-bold">Ghi chú thu hoạch
               <textarea name="note" maxLength={2000} rows={3} className="mt-2 w-full rounded-lg border border-[#183f31]/20 p-2.5 font-normal" />
             </label>
@@ -114,7 +153,11 @@ export default function NewHarvestPage() {
               </div>)}
             </div>
             {create.isError && <p role="alert" className="text-sm text-red-700">{(create.error as unknown as ApiErrorResponse).message}</p>}
-            <p className="text-sm text-[#536a5d]">Đợt mới sẽ chuyển sang chờ kiểm định QA/QC.</p>
+            <label className="flex items-start gap-2 text-sm font-bold">
+              <input type="checkbox" name="finalize" defaultChecked />
+              Đây là đợt cuối. Chốt tổng sản lượng và chuyển sang kiểm định QA/QC.
+            </label>
+            <p className="text-sm text-[#536a5d]">Nếu còn đợt sau, bỏ chọn và ghi thêm đợt bằng cùng đơn hàng. Chỉ nhập số đã thu thực tế.</p>
             <button type="submit" disabled={camera || create.isPending} className="rounded-lg bg-[#153f30] px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{create.isPending ? "Đang lưu…" : "Ghi nhận thu hoạch"}</button>
           </fieldset>
         </form>

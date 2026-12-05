@@ -21,6 +21,9 @@ export function createFarmerJournalAPI(entry: {
   syncId: string;
   growthStage?: string;
   fruitCountImageUrl?: string;
+  fruitSampleTreeId?: string;
+  fruitObservations?: { treeId: string; count: number }[];
+  representativeSample?: boolean;
 }) {
   return apiClient.post<FarmerJournalRES[number]>(ENDPOINTS.FARMER.JOURNAL, entry, {
     headers: portalHeaders("farmer"),
