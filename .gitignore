@@ -17,3 +17,7 @@
 .playwright-cli/
 *.tsbuildinfo
 next-env.d.ts
+
+/docs/api-integration.md
+/output/playwright/
+/AGENTS.md
