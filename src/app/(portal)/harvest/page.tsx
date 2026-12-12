@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+import { matchesRecord, RecordFilters } from "@/components/record-filters";
 import { ListPagination, useLocalPage } from "@/components/list-pagination";
 import { LoadingContent } from "@/components/loading-content";
 
@@ -13,7 +15,11 @@ export default function HarvestPage() {
   const query = useFarmerHarvestsQuery();
   const data = query.data;
   const harvests = data?.harvests ?? [];
-  const page = useLocalPage([...harvests].sort((a, b) => String(b.harvestedAt).localeCompare(String(a.harvestedAt))));
+  const [filters, update] = useState({ q: "", status: "" });
+  const filtered = harvests.filter((item) =>
+    matchesRecord(filters.q, item.plotName, item.orderId, item.orderCode) &&
+    (!filters.status || harvestStatus(item) === filters.status));
+  const page = useLocalPage([...filtered].sort((a, b) => String(b.harvestedAt).localeCompare(String(a.harvestedAt))));
 
   return (
     <section className="mx-auto max-w-6xl">
@@ -33,10 +39,14 @@ export default function HarvestPage() {
             { label: "Đã bàn giao", value: String(harvests.filter((item) => item.handedOverAt).length) },
           ]} />
           <div className="mt-6">
-            <WorkList title="Đợt thu hoạch" empty="Nhà vườn chưa ghi nhận đợt thu hoạch nào." items={
+            <RecordFilters {...filters} label="Tên lô hoặc mã đơn"
+              setQ={(q) => { update({ ...filters, q }); page.setPage(1); }}
+              setStatus={(status) => { update({ ...filters, status }); page.setPage(1); }}
+              options={[...new Set(harvests.map(harvestStatus))].map((status) => [status, status] as const)} />
+            <WorkList title="Đợt thu hoạch" empty="Không có đợt thu hoạch phù hợp." items={
               page.items.map((harvest) => ({
                 title: harvest.plotName ?? "Đợt thu hoạch",
-                meta: formatDate(harvest.harvestedAt) + " · " + harvest.actualYieldKg + " kg",
+                meta: [harvest.orderId ? "Đơn #" + (harvest.orderCode ?? harvest.orderId.slice(0, 8)) : "", formatDate(harvest.harvestedAt), harvest.actualYieldKg + " kg"].filter(Boolean).join(" · "),
                 status: harvestStatus(harvest),
                 href: "/harvest/" + encodeURIComponent(harvest.id),
               }))

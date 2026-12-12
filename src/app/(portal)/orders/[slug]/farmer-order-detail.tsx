@@ -8,7 +8,7 @@ import { OrderConversation } from "@/components/order-conversation";
 import Link from "next/link";
 import { ArrowLeft, CheckCircle2, MapPin } from "lucide-react";
 import type { ApiErrorResponse } from "@/data/api/apiClient";
-import { text } from "@/data/api/api.utils";
+import { text, portalStatusLabel } from "@/data/api/api.utils";
 import { useConfirmFarmerOrderMutation, useFarmerOrderQuery } from "@/data/api/farmer-orders/farmer-orders.hooks";
 
 const statusLabels: Record<string, string> = {
@@ -29,7 +29,7 @@ const statusLabels: Record<string, string> = {
 
 function statusLabel(value: unknown) {
   const status = text(value);
-  return statusLabels[status] ?? status;
+  return statusLabels[status] ?? portalStatusLabel(value);
 }
 
 export function FarmerOrderDetail({ id }: { id: string }) {
@@ -77,7 +77,9 @@ export function FarmerOrderDetail({ id }: { id: string }) {
                 <dt className="font-bold">{order.harvestActual.finalized ? "Tổng thực thu đã chốt" : "Thực thu đến hiện tại"}</dt>
                 <dd>{order.harvestActual.fruitCount === undefined ? "" : `${order.harvestActual.fruitCount} trái · `}{order.harvestActual.yieldKg} kg</dd>
               </div>}
-              <div className="py-4"><dt className="font-bold">Thanh toán</dt><dd className="mt-1">{text(order.paymentMethod)} · {order.payment ? statusLabel(order.payment.status) : "Chưa có giao dịch"}</dd></div>
+              {typeof order.customerName === "string" && <div className="py-4"><dt className="font-bold">Người nhận nuôi</dt><dd>{order.customerName}</dd></div>}
+              {typeof order.fulfillmentMethod === "string" && <div className="py-4"><dt className="font-bold">Hình thức nhận hàng</dt><dd>{portalStatusLabel(order.fulfillmentMethod)}</dd></div>}
+              <div className="py-4"><dt className="font-bold">Thanh toán</dt><dd className="mt-1">{portalStatusLabel(order.paymentMethod)} · {order.payment ? statusLabel(order.payment.status) : "Chưa có giao dịch"}</dd></div>
             </dl>
             {canConfirm && !confirmation.isSuccess && (
               <button type="button" onClick={() => confirmation.mutate()} disabled={confirmation.isPending}
