@@ -1,5 +1,6 @@
 "use client";
 
+import { RequiredMark } from "@/components/form-feedback";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiClient, portalHeaders } from "@/data/api/apiClient";
@@ -41,11 +42,11 @@ export function OrderConversation({ orderId, viewerId }: { orderId: string; view
             </li>)}
         </ul>
         <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); if (content.trim() && !send.isPending) send.mutate(); }}>
-          <label className="block text-sm font-bold">Tin nhắn
+          <label className="block text-sm font-bold"><span>Tin nhắn<RequiredMark /></span>
             <textarea rows={3} value={content} onChange={(event) => setContent(event.target.value)}
               required maxLength={2000} disabled={send.isPending} className="mt-1 block w-full rounded border border-[#d8e1d3] p-2 font-normal" />
           </label>
-          <button disabled={!content.trim() || send.isPending} className="rounded-lg bg-[#153f30] px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
+          <button disabled={send.isPending} className="rounded-lg bg-[#153f30] px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
             {send.isPending ? "Đang gửi…" : "Gửi tin nhắn"}
           </button>
           {send.isError && <p role="alert">Không gửi được tin nhắn. Vui lòng thử lại.</p>}

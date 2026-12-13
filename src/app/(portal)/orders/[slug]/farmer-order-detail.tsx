@@ -9,7 +9,7 @@ import Link from "next/link";
 import { ArrowLeft, CheckCircle2, MapPin } from "lucide-react";
 import type { ApiErrorResponse } from "@/data/api/apiClient";
 import { text, portalStatusLabel } from "@/data/api/api.utils";
-import { useConfirmFarmerOrderMutation, useFarmerOrderQuery } from "@/data/api/farmer-orders/farmer-orders.hooks";
+import { useActivateFarmerContractMutation, useConfirmFarmerOrderMutation, useFarmerOrderQuery } from "@/data/api/farmer-orders/farmer-orders.hooks";
 
 const statusLabels: Record<string, string> = {
   PAID: "Đã thanh toán",
@@ -35,6 +35,7 @@ function statusLabel(value: unknown) {
 export function FarmerOrderDetail({ id }: { id: string }) {
   const query = useFarmerOrderQuery(id);
   const confirmation = useConfirmFarmerOrderMutation(id);
+  const activation = useActivateFarmerContractMutation(id);
   const order = query.data;
   const plotName = text(order?.plot?.name ?? order?.plot?.cropType, text(order?.plotId));
   const image = order?.plot?.imageUrl;
@@ -93,6 +94,14 @@ export function FarmerOrderDetail({ id }: { id: string }) {
                 {completed ? "Đơn đã hoàn tất." : "Đơn đã được nhà vườn xác nhận."}
               </p>
             )}
+            {order.status === "CONFIRMED" && !order.contract && !activation.isSuccess && (
+              <button type="button" onClick={() => activation.mutate()} disabled={activation.isPending}
+                className="mt-3 w-full rounded-lg bg-[#153f30] px-5 py-3 text-sm font-bold text-white disabled:opacity-50">
+                {activation.isPending ? "Đang khởi tạo…" : "Khởi tạo vụ mùa"}
+              </button>
+            )}
+            {(order.contract || activation.isSuccess) && <p role="status" className="mt-3 text-sm text-[#347858]">Đã tạo hợp đồng mùa vụ.</p>}
+            {activation.isError && <p role="alert" className="mt-3 text-sm text-red-700">Chưa thể khởi tạo vụ mùa. Kiểm tra trạng thái đơn rồi thử lại.</p>}
             {confirmation.isError && canConfirm && (
               <p role="alert" className="mt-3 text-sm text-red-700">Xác nhận thất bại. Kiểm tra trạng thái đơn rồi thử lại.</p>
             )}

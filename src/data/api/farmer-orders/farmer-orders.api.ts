@@ -24,6 +24,13 @@ export const confirmFarmerOrderAPI = (id: string) =>
     { headers: portalHeaders("farmer") },
   );
 
+export const activateFarmerContractAPI = (orderId: string) =>
+  apiClient.post(
+    `/contracts/${encodeURIComponent(orderId)}/activate`,
+    {},
+    { headers: portalHeaders("farmer") },
+  );
+
 export const getNewFarmerOrdersAPI = (params: BasePaginationRequest<FarmerOrdersREQ>, signal?: AbortSignal) =>
   apiClient.get<BasePaginationResponse<FarmerOrdersRES>>(ENDPOINTS.FARMER.ORDERS + "/new", {
     headers: portalHeaders("farmer"),

@@ -1,5 +1,6 @@
 "use client";
 
+import { RequiredMark } from "@/components/form-feedback";
 import { LoadingContent } from "@/components/loading-content";
 
 import Link from "next/link";
@@ -229,7 +230,7 @@ export function JournalDetail({ id }: { id: string }) {
                     className="flex flex-wrap items-end gap-2"
                   >
                     <label className="grid gap-1">
-                      Số quả nhìn thấy
+                      <span>Số quả nhìn thấy<RequiredMark /></span>
                       <input
                         type="number"
                         min={0}
@@ -333,8 +334,9 @@ export function JournalDetail({ id }: { id: string }) {
                 if (draft.trim()) edit.mutate(draft);
               }}
             >
+              <label className="block text-sm font-semibold"><span>Nội dung nhật ký<RequiredMark /></span>
               <textarea
-                aria-label="Nội dung nhật ký"
+                required
                 rows={4}
                 maxLength={2000}
                 value={draft}
@@ -342,6 +344,7 @@ export function JournalDetail({ id }: { id: string }) {
                 onChange={(event) => setDraft(event.target.value)}
                 className="w-full rounded border p-3"
               />
+              </label>
               <div className="flex gap-3">
                 <button
                   type="submit"

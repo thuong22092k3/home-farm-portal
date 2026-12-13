@@ -4,6 +4,7 @@ import { AppI18nProvider } from "@/components/i18n-provider";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { AppQueryClientProvider } from "@/data/api/queryClient";
+import { FormFeedback } from "@/components/form-feedback";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -18,6 +19,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <ThemeProvider attribute="class" defaultTheme="light" enableSystem>
           <AppQueryClientProvider>
             <AppI18nProvider locale="vi">{children}</AppI18nProvider>
+          <FormFeedback />
           </AppQueryClientProvider>
           <Toaster />
         </ThemeProvider>

@@ -1,5 +1,6 @@
 "use client";
 
+import { RequiredMark } from "@/components/form-feedback";
 import { uploadJournalMedia } from "@/data/api/farmer-journal/farmer-journal.api";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -31,8 +32,8 @@ export default function Page() {
       event.preventDefault();
       if (!create.isPending) create.mutate(new FormData(event.currentTarget));
     }}>
-      <label className="block font-semibold">Tên vườn<input className={field} name="name" maxLength={180} required /></label>
-      <label className="block font-semibold">Khu vực<input className={field} name="region" maxLength={180} required /></label>
+      <label className="block font-semibold"><span>Tên vườn<RequiredMark /></span><input className={field} name="name" maxLength={180} required /></label>
+      <label className="block font-semibold"><span>Khu vực<RequiredMark /></span><input className={field} name="region" maxLength={180} required /></label>
       <label className="block font-semibold">Ảnh nhà vườn
         <input className={field} type="file" name="photo" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" />
       </label>
