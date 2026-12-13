@@ -215,6 +215,21 @@ export function JournalDetail({ id }: { id: string }) {
                     .
                   </p>
                 )}
+              {entry.aiAnalysisStatus === "COMPLETED" &&
+                typeof entry.annotatedImageUrl === "string" && (
+                  <figure className="space-y-2">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={entry.annotatedImageUrl}
+                      alt={`Ảnh YOLO đánh dấu ${entry.fruitCount ?? 0} quả được nhận diện`}
+                      className="max-h-[32rem] w-full rounded-md object-contain"
+                    />
+                    <figcaption className="text-xs text-[#65766c]">
+                      Khung xanh là các quả YOLO nhận diện; ảnh gốc vẫn được giữ
+                      để đối chiếu.
+                    </figcaption>
+                  </figure>
+                )}
               {typeof entry.confirmedFruitCount === "number" && (
                 <p role="status">
                   Đã xác nhận {entry.confirmedFruitCount} quả nhìn thấy trong
@@ -230,7 +245,10 @@ export function JournalDetail({ id }: { id: string }) {
                     className="flex flex-wrap items-end gap-2"
                   >
                     <label className="grid gap-1">
-                      <span>Số quả nhìn thấy<RequiredMark /></span>
+                      <span>
+                        Số quả nhìn thấy
+                        <RequiredMark />
+                      </span>
                       <input
                         type="number"
                         min={0}
@@ -334,16 +352,20 @@ export function JournalDetail({ id }: { id: string }) {
                 if (draft.trim()) edit.mutate(draft);
               }}
             >
-              <label className="block text-sm font-semibold"><span>Nội dung nhật ký<RequiredMark /></span>
-              <textarea
-                required
-                rows={4}
-                maxLength={2000}
-                value={draft}
-                disabled={edit.isPending}
-                onChange={(event) => setDraft(event.target.value)}
-                className="w-full rounded border p-3"
-              />
+              <label className="block text-sm font-semibold">
+                <span>
+                  Nội dung nhật ký
+                  <RequiredMark />
+                </span>
+                <textarea
+                  required
+                  rows={4}
+                  maxLength={2000}
+                  value={draft}
+                  disabled={edit.isPending}
+                  onChange={(event) => setDraft(event.target.value)}
+                  className="w-full rounded border p-3"
+                />
               </label>
               <div className="flex gap-3">
                 <button
