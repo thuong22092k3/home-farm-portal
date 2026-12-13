@@ -1,5 +1,6 @@
 "use client";
 
+import { RequiredMark } from "@/components/form-feedback";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient, portalHeaders } from "@/data/api/apiClient";
 import { QUERY_KEYS } from "@/lib/constants/query-keys.constant";
@@ -68,8 +69,10 @@ export function RefundQueue() {
                 const reason = String(new FormData(event.currentTarget).get("reason") ?? "").trim();
                 if (reason) refund.mutate({ id: item.id, reason });
               }}>
-                <input name="reason" aria-label="Lý do hoàn tiền" placeholder="Nhập lý do hoàn tiền" required maxLength={500}
-                  className="min-w-48 flex-1 rounded-md border px-3 py-2" disabled={refund.isPending} />
+                <label className="grid min-w-48 flex-1 gap-1 text-sm font-semibold"><span>Lý do hoàn tiền<RequiredMark /></span>
+                  <input name="reason" placeholder="Nhập lý do hoàn tiền" required maxLength={500}
+                    className="rounded-md border px-3 py-2 font-normal" disabled={refund.isPending} />
+                </label>
                 <button disabled={refund.isPending} className="rounded-md bg-[#153f30] px-3 py-2 font-semibold text-white disabled:opacity-50">
                   {active ? "Đang xử lý…" : "Hoàn toàn bộ"}
                 </button>

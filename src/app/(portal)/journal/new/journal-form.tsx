@@ -1,5 +1,6 @@
 "use client";
 
+import { RequiredMark } from "@/components/form-feedback";
 import { PhotoCamera } from "@/components/photo-camera";
 import { LoadingContent } from "@/components/loading-content";
 
@@ -288,7 +289,7 @@ export function JournalForm({ initialPlotId, orderId }: { initialPlotId?: string
               </div>
             )}
             <label className="block text-sm font-bold">
-              Cây hoặc lô
+              <span>Cây hoặc lô<RequiredMark /></span>
               <select className={inputClass + " pe-10"} value={plotId} disabled={!!orderId} onChange={(event) => { setPlotId(event.target.value); setCountFruit(false); setObservations([]); setAiTreeId(""); setRepresentative(false); }} required>
                 <option value="">Chọn cây hoặc lô</option>
                 {options.map((plot) => <option key={plot.id} value={plot.id}>{String(plot.name ?? plot.cropType)} · {plot.season}</option>)}
@@ -304,7 +305,7 @@ export function JournalForm({ initialPlotId, orderId }: { initialPlotId?: string
               </div>
             )}
             <label className="block text-sm font-bold">
-              Công việc
+              <span>Công việc<RequiredMark /></span>
               <select name="activityType" className={inputClass + " pe-10"} required>
                 <option value="WATERING">Tưới nước</option>
                 <option value="PLANTING">Gieo trồng</option>
@@ -314,11 +315,11 @@ export function JournalForm({ initialPlotId, orderId }: { initialPlotId?: string
               </select>
             </label>
             <label className="block text-sm font-bold">
-              Thời gian thực hiện
+              <span>Thời gian thực hiện<RequiredMark /></span>
               <input name="occurredAt" type="datetime-local" className={inputClass} required />
             </label>
             <label className="block text-sm font-bold">
-              Nội dung nhật ký
+              <span>Nội dung nhật ký<RequiredMark /></span>
               <textarea name="description" className={inputClass} rows={4} maxLength={2000} required />
             </label>
             <div className="space-y-3">

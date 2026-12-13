@@ -1,2 +1,5 @@
-import { WorkflowDetail } from "@/components/workflow-detail";
-export default function Page(){return <WorkflowDetail type="wallet"/>}
+import { redirect } from "next/navigation";
+
+export default function Page() {
+  redirect("/wallet");
+}

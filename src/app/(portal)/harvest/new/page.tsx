@@ -1,5 +1,6 @@
 "use client";
 
+import { RequiredMark } from "@/components/form-feedback";
 import { uploadJournalMedia } from "@/data/api/farmer-journal/farmer-journal.api";
 import { PhotoCamera } from "@/components/photo-camera";
 import { LoadingContent } from "@/components/loading-content";
@@ -102,7 +103,7 @@ export default function NewHarvestPage({ searchParams }: { searchParams: Promise
       {eligible.length > 0 && (
         <form onSubmit={submit} className="rounded-xl border border-[#183f31]/15 bg-white p-6">
           <fieldset disabled={create.isPending} className="space-y-5">
-            <label className="block text-sm font-bold">Đơn nhận nuôi
+            <label className="block text-sm font-bold"><span>Đơn nhận nuôi<RequiredMark /></span>
               <select name="orderId" required value={orderChoice} onChange={(event) => setOrderChoice(event.target.value)} className="mt-2 w-full rounded-lg border border-[#183f31]/20 py-2.5 ps-3 pe-10 font-normal">
                 <option value="">Chọn đơn</option>
                 {eligible.map((order) => {
@@ -120,10 +121,10 @@ export default function NewHarvestPage({ searchParams }: { searchParams: Promise
                 <label>Khối lượng (kg)<input name={`kg-${tree.id}`} type="number" min={0} step="any" className="block w-full rounded border bg-white p-2" /></label>
               </div>)}
             </div> : <>
-              <label className="block text-sm font-bold">Số trái thực thu trong đợt này
+              <label className="block text-sm font-bold"><span>Số trái thực thu trong đợt này<RequiredMark /></span>
                 <input name="actualFruitCount" type="number" required min={0} max={1000000} step={1} className="mt-2 w-full rounded-lg border border-[#183f31]/20 p-2.5 font-normal" />
               </label>
-              <label className="block text-sm font-bold">Khối lượng thực thu trong đợt này (kg)
+              <label className="block text-sm font-bold"><span>Khối lượng thực thu trong đợt này (kg)<RequiredMark /></span>
                 <input name="actualYieldKg" type="number" required min="0.001" step="any" className="mt-2 w-full rounded-lg border border-[#183f31]/20 p-2.5 font-normal" />
               </label>
             </>}

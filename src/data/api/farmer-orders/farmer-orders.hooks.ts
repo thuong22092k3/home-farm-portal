@@ -5,7 +5,7 @@ import type { BasePaginationRequest } from "../types/base.type";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { QUERY_KEYS } from "@/lib/constants/query-keys.constant";
-import { confirmFarmerOrderAPI, getFarmerOrderAPI, getFarmerOrdersAPI, getNewFarmerOrdersAPI } from "./farmer-orders.api";
+import { activateFarmerContractAPI, confirmFarmerOrderAPI, getFarmerOrderAPI, getFarmerOrdersAPI, getNewFarmerOrdersAPI } from "./farmer-orders.api";
 import type { FarmerOrdersREQ } from "./farmer-orders.req";
 
 export function useFarmerOrdersQuery(params: Partial<BasePaginationRequest<FarmerOrdersREQ>> = {}) {
@@ -28,6 +28,14 @@ export function useConfirmFarmerOrderMutation(id: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => confirmFarmerOrderAPI(id),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.FARMER.ORDERS }),
+  });
+}
+
+export function useActivateFarmerContractMutation(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => activateFarmerContractAPI(id),
     onSettled: () => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.FARMER.ORDERS }),
   });
 }

@@ -28,6 +28,21 @@ export function ApprovalDetail({ id }: { id: string }) {
   const hasFarm = ["PLOT", "PARTNER", "FARMER_REGISTRATION"].includes(text(item?.type));
   const location = [...new Set([resource?.address, resource?.region].filter(Boolean))].join(", ");
 
+  const registrationFields = [
+    ["Loại đối tác", resource?.partnerType === "COOPERATIVE" ? "Hợp tác xã" : resource?.partnerType === "FARM" ? "Nhà vườn" : undefined],
+    ["Tên pháp lý", resource?.legalName],
+    ["Mã số thuế / đăng ký", resource?.registrationNumber],
+    ["Cây trồng hoặc sản phẩm", resource?.businessDescription],
+    ["Vai trò người phụ trách", resource?.contactRole],
+    ["Số điện thoại", resource?.contactPhone],
+    ["Email đăng nhập", resource?.contactEmail],
+    ["Ngân hàng", resource?.bankName],
+    ["Chủ tài khoản", resource?.bankAccountHolder],
+    ["Số tài khoản", resource?.bankAccountLast4 ? `•••• ${resource.bankAccountLast4}` : undefined],
+    ["Phiên bản tài liệu đã đồng ý", resource?.policyVersion],
+    ["Ngày xác nhận tài liệu", resource?.policiesAcceptedAt ? formatDate(resource.policiesAcceptedAt) : undefined],
+  ];
+
   return <section className="mx-auto max-w-[1440px] space-y-5">
     <Link href="/admin/approvals" className="font-bold text-[#347858]">← Hàng chờ phê duyệt</Link>
     <h1 className="text-3xl font-black">{text(item?.subject, type)}</h1>
@@ -49,12 +64,23 @@ export function ApprovalDetail({ id }: { id: string }) {
           {item.type === "PLOT" && <div><dt>Lô chứa cây</dt><dd>{text(resource?.parentLotName, "—")}</dd></div>}
           <div><dt>Địa chỉ / khu vực</dt><dd>{location || "Chưa cập nhật"}</dd></div>
         </>}
+        {item.type === "FARMER_REGISTRATION" && registrationFields.map(([label, value]) =>
+          value == null ? null : <div key={String(label)}><dt>{text(label)}</dt><dd className="break-words">{text(value)}</dd></div>
+        )}
         {resource?.season != null && <div><dt>Mùa vụ</dt><dd>{text(resource.season)}</dd></div>}
         {typeof resource?.price === "number" && <div><dt>Giá theo vụ</dt><dd>{new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(resource.price)}</dd></div>}
         {resource?.expectedHarvestAt != null && <div><dt>Thu hoạch dự kiến</dt><dd>{formatDate(resource.expectedHarvestAt)}</dd></div>}
         {item.decidedAt != null && <div><dt>Ngày xử lý</dt><dd>{formatDate(item.decidedAt)}</dd></div>}
         {item.decisionNote != null && <div><dt>Ghi chú quyết định</dt><dd className="whitespace-pre-wrap">{text(item.decisionNote)}</dd></div>}
       </dl>
+      {item.type === "FARMER_REGISTRATION" && typeof item.licensePhoto === "string" &&
+        item.licensePhoto.startsWith("data:image/jpeg;base64,") && (
+          <section className="space-y-2 border-t border-[#d8e1d3] pt-4">
+            <h2 className="text-sm font-bold">Ảnh giấy phép kinh doanh</h2>
+            <Image src={item.licensePhoto} alt="Giấy phép kinh doanh do đối tác gửi" unoptimized
+              width={960} height={960} className="h-auto w-auto max-w-full rounded-md border border-[#d8e1d3]" />
+          </section>
+        )}
       {images.length > (item.type === "PLOT" ? 1 : 0) && <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {[...new Set(item.type === "PLOT" ? images.slice(1) : images)].map((url, index) => <div key={url} className="relative aspect-[3/2] overflow-hidden rounded-md">
           <Image src={url} alt={`Ảnh hồ sơ ${index + 1}`} fill unoptimized sizes="(max-width: 640px) 50vw, 300px" className="object-cover" />

@@ -1,5 +1,6 @@
 "use client";
 
+import { RequiredMark } from "@/components/form-feedback";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -113,11 +114,11 @@ export function PortalSignIn({ role, destination }: { role: PortalRole; destinat
 
             <form onSubmit={submit} className="mt-8 grid gap-5" aria-busy={pending}>
               <label className="grid gap-2 text-sm font-semibold">
-                Email
+                <span>Email<RequiredMark /></span>
                 <input name="email" type="email" autoComplete="username" required className={inputClass} />
               </label>
               <div className="grid gap-2 text-sm font-semibold">
-                <label htmlFor="portal-password">Mật khẩu</label>
+                <label htmlFor="portal-password">Mật khẩu<RequiredMark /></label>
                 <div className="relative">
                   <input id="portal-password" name="password" type={showPassword ? "text" : "password"}
                     autoComplete="current-password" required className={`${inputClass} pr-12`} />
@@ -134,6 +135,11 @@ export function PortalSignIn({ role, destination }: { role: PortalRole; destinat
                 {!pending && <ArrowRight aria-hidden="true" className="size-4" />}
               </button>
             </form>
+            {role === "farmer" && (
+              <Link href="/register/farmer" className="mt-3 flex min-h-12 items-center justify-center rounded-xl border border-[#9db7a2] px-4 py-3 text-sm font-bold text-[#153f30] hover:bg-[#eaf1e4]">
+                Đăng ký nhà vườn hoặc HTX
+              </Link>
+            )}
           </div>
         </div>
       </section>

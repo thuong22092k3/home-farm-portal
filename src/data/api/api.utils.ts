@@ -19,6 +19,16 @@ export function formatDate(value:unknown){if(!value)return "Chưa cập nhật";
 export function text(value:unknown,fallback="—"){return value===undefined||value===null||value===""?fallback:String(value);}
 
 const displayLabels: Record<string, string> = {
+  EXPIRED: "Đã hết hạn", SHIPPING: "Đang giao", DELIVERED: "Đã giao",
+  REQUESTED: "Chờ duyệt", PROCESSING: "Đang xử lý", SUCCEEDED: "Thành công",
+  PENDING_SYNC: "Chờ đồng bộ", LIVE: "Đang phát", SCHEDULED: "Đã lên lịch", ENDED: "Đã kết thúc",
+  AWAITING_QA: "Chờ kiểm định", QA_PASSED: "Đạt kiểm định", QA_FAILED: "Không đạt kiểm định",
+  IN_PROGRESS: "Đang thực hiện", ORDER_REVENUE: "Doanh thu đơn hàng",
+  PLATFORM_FEE: "Phí nền tảng", REFUND_REVERSAL: "Điều chỉnh hoàn tiền", PAYOUT: "Giải ngân",
+  HOME_DELIVERY: "Giao tận nhà", FARM_PICKUP: "Nhận tại vườn",
+  COD: "Thanh toán khi nhận hàng", BANK_TRANSFER: "Chuyển khoản",
+  LOT: "Nhận nuôi lô", TREE: "Nhận nuôi cây", TREE_GROUP: "Nhận nuôi nhóm cây",
+  SKETCH_DRAFT: "Bản nháp", SKETCH_REMOVED: "Đã xóa khỏi bản đồ",
   PAID: "Chờ xác nhận", AWAITING_FARMER_CONFIRMATION: "Chờ xác nhận",
   CONFIRMED: "Đã xác nhận", COMPLETED: "Đã hoàn tất", CANCELLED: "Đã hủy",
   REFUNDED: "Đã hoàn tiền", PENDING_PAYMENT: "Chờ thanh toán",
@@ -35,7 +45,8 @@ const displayLabels: Record<string, string> = {
 };
 
 export function portalStatusLabel(value: unknown) {
-  return displayLabels[text(value)] ?? text(value, "Chưa cập nhật");
+  const code = text(value, "");
+  return displayLabels[code] ?? (code && !/^[A-Z][A-Z0-9_]*$/.test(code) ? code : "Chưa cập nhật");
 }
 
 

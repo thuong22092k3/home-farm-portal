@@ -1,5 +1,6 @@
 "use client";
 
+import { RequiredMark } from "@/components/form-feedback";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient, portalHeaders } from "@/data/api/apiClient";
@@ -62,7 +63,7 @@ export function SupportTicketDetail({ id }: { id: string }) {
           const data = new FormData(event.currentTarget);
           update.mutate({ status: String(data.get("status")), resolution: String(data.get("resolution")) });
         }}>
-          <label className="block text-sm font-semibold">Trạng thái
+          <label className="block text-sm font-semibold"><span>Trạng thái<RequiredMark /></span>
             <select name="status" defaultValue={ticket.status} className="mt-1 block w-full rounded border bg-white p-2" required>
               {!Object.hasOwn(statuses, ticket.status) && <option value={ticket.status}>{ticket.status}</option>}
               {Object.entries(statuses).map(([status, label]) => <option key={status} value={status}>{label}</option>)}

@@ -1,5 +1,6 @@
 "use client";
 
+import { RequiredMark } from "@/components/form-feedback";
 import { JournalPhoto } from "@/components/journal-photo";
 import { LoadingContent } from "@/components/loading-content";
 
@@ -64,7 +65,7 @@ export function InspectionDetail({ id }: { id: string }) {
           {check.status === "REQUESTED" ? (
             <form onSubmit={submit}>
               <fieldset disabled={confirm.isPending} className="space-y-4">
-                <label className="block text-sm font-bold">Kết quả
+                <label className="block text-sm font-bold"><span>Kết quả<RequiredMark /></span>
                   <select name="result" required defaultValue="" className="mt-2 w-full rounded-lg border border-[#183f31]/20 py-2.5 ps-3 pe-10">
                     <option value="">Chọn kết quả kiểm định</option><option value="PASSED">Đạt</option><option value="FAILED">Không đạt</option>
                   </select>

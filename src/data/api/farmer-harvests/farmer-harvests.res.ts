@@ -3,6 +3,7 @@ import type { ApiEntity } from "../types/base.type";
 export type FarmerHarvest = ApiEntity & {
   id: string;
   orderId: string;
+  orderCode?: string;
   plotName?: string;
   actualYieldKg: number;
   actualFruitCount?: number;

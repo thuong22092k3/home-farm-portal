@@ -1,5 +1,6 @@
 "use client";
 
+import { RequiredMark } from "@/components/form-feedback";
 import { uploadJournalMedia } from "@/data/api/farmer-journal/farmer-journal.api";
 import Image from "next/image";
 import Link from "next/link";
@@ -118,7 +119,7 @@ function PlotForm({ plot, close, initialFarmId, initialLotId, initialKind }: { p
   if (!plot && !farms.data?.length) return <p>Chưa có nhà vườn để thêm hồ sơ.</p>;
   return <form onSubmit={submit} className="rounded-md border border-[#d8e1d3] bg-white p-6">
     <fieldset disabled={save.isPending} className="grid gap-4 text-sm font-bold sm:grid-cols-2">
-      {!plot && <label>Nhà vườn<select name="farmId" value={farmId} onChange={(event) => { setFarmChoice(event.target.value); setParentChoice(""); }} required className={fieldClass}>{farms.data?.map((farm) => <option key={farm.id} value={farm.id}>{farm.name}</option>)}</select></label>}
+      {!plot && <label><span>Nhà vườn<RequiredMark /></span><select name="farmId" value={farmId} onChange={(event) => { setFarmChoice(event.target.value); setParentChoice(""); }} required className={fieldClass}>{farms.data?.map((farm) => <option key={farm.id} value={farm.id}>{farm.name}</option>)}</select></label>}
       <label>Loại hồ sơ<select name="kind" value={kind} onChange={(event) => setKind(event.target.value === "LOT" ? "LOT" : "TREE")} className={fieldClass}><option value="TREE">Cây</option><option value="LOT">Lô trồng</option></select></label>
       {kind === "TREE" && <label>Lô trồng
         <select key={`${farmId}-${lots.isSuccess}`} name="parentPlotId" value={parentChoice} onChange={(event) => setParentChoice(event.target.value)} className={fieldClass} disabled={lots.isPending || lots.isError}>
@@ -129,11 +130,11 @@ function PlotForm({ plot, close, initialFarmId, initialLotId, initialKind }: { p
         </select>
       </label>}
       <label>Tên cây hoặc lô<input name="name" maxLength={180} defaultValue={plot?.name} className={fieldClass} /></label>
-      <label>Giống cây<input name="cropType" required maxLength={180} defaultValue={plot?.cropType} className={fieldClass} /></label>
-      <label>Mùa vụ<input name="season" required maxLength={180} defaultValue={plot?.season} className={fieldClass} /></label>
-      <label>{kind === "LOT" ? "Giá cả lô theo vụ (đ)" : "Giá mỗi cây theo vụ (đ)"}<input name="price" type="number" min={1} required defaultValue={plot?.price} className={fieldClass} /></label>
+      <label><span>Giống cây<RequiredMark /></span><input name="cropType" required maxLength={180} defaultValue={plot?.cropType} className={fieldClass} /></label>
+      <label><span>Mùa vụ<RequiredMark /></span><input name="season" required maxLength={180} defaultValue={plot?.season} className={fieldClass} /></label>
+      <label><span>{kind === "LOT" ? "Giá cả lô theo vụ (đ)" : "Giá mỗi cây theo vụ (đ)"}<RequiredMark /></span><input name="price" type="number" min={1} required defaultValue={plot?.price} className={fieldClass} /></label>
       <label>Ngày thu hoạch dự kiến<input name="expectedHarvestAt" type="date" defaultValue={plot?.expectedHarvestAt?.slice(0, 10)} className={fieldClass} /></label>
-      {kind === "LOT" && <label>Số cây trong lô
+      {kind === "LOT" && <label><span>Số cây trong lô<RequiredMark /></span>
         <input name="treeCount" type="number" required min={Math.max(1, plot?.treeCount ?? 1)} max={Math.max(1000, plot?.treeCount ?? 0)}
           defaultValue={Math.max(1, plot?.treeCount ?? 1)} className={fieldClass} />
         <span className="mt-1 block font-normal text-[#52675b]">Tăng tổng số cây để thêm cây mới vào lô.</span>

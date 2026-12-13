@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordFilters, recordFilterField, useRecordFilters } from "@/components/record-filters";
 import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -11,6 +12,7 @@ import { ListPagination, listPageSize, useListPage } from "@/components/list-pag
 
 export default function TreesPage() {
   const { page, setPage } = useListPage();
+  const filters = useRecordFilters(setPage);
   const farms = useQuery({ queryKey: ["farmer-farms"], queryFn: getFarmerFarmsAPI });
   const [farmChoice, setFarmChoice] = useState("");
   const [lot, setLot] = useState("");
@@ -28,11 +30,11 @@ export default function TreesPage() {
       }
     },
   });
-  const plots = useFarmerPlotsQuery({ page, size: listPageSize, farmId: farmId || undefined, kind: lot ? "TREE" : kind || undefined, parentPlotId: lot || undefined });
+  const plots = useFarmerPlotsQuery({ page, size: listPageSize, farmId: farmId || undefined, kind: lot ? "TREE" : kind || undefined, parentPlotId: lot || undefined, q: filters.q, status: filters.status });
   const params = new URLSearchParams();
   if (farmId) params.set("farmId", farmId);
   if (lot && lots.data?.some((entry) => entry.id === lot && entry.status === "AVAILABLE")) params.set("lotId", lot);
-  const field = "block w-full rounded-md border border-[#cad7cb] bg-white p-2 font-normal";
+  const field = recordFilterField;
 
   return <section className="mx-auto max-w-[1440px] space-y-5">
     <header className="relative overflow-hidden rounded-md bg-[#153f30] px-5 py-8 text-white sm:px-8">
@@ -49,7 +51,7 @@ export default function TreesPage() {
     {farms.isError ? <p role="alert">Không tải được nhà vườn. <button className="underline" onClick={() => void farms.refetch()}>Thử lại</button></p>
       : farms.isPending ? <p role="status">Đang tải nhà vườn…</p>
       : !farmId ? <p>Bạn chưa có nhà vườn.</p> : <>
-      <div className="grid gap-3 border-y border-[#d8e1d3] py-4 text-sm font-semibold sm:grid-cols-3">
+      <div className="grid gap-3 border-y border-[#d8e1d3] py-4 text-sm font-medium sm:grid-cols-3">
         <label>Nhà vườn<select className={field} value={farmId} onChange={(event) => { setFarmChoice(event.target.value); setLot(""); setPage(1); }}>
           {farms.data?.map((farm) => <option key={farm.id} value={farm.id}>{farm.name}</option>)}
         </select></label>
@@ -61,6 +63,7 @@ export default function TreesPage() {
           <option value="">Tất cả hồ sơ</option><option value="LOT">Lô</option><option value="TREE">Cây</option>
         </select></label>
       </div>
+      <RecordFilters {...filters} label="Tên cây, lô, giống hoặc mùa vụ" options={["AVAILABLE","RESERVED","ADOPTED","GROWING","READY_TO_HARVEST","PENDING_APPROVAL","REJECTED"].map((value) => [value, portalStatusLabel(value)] as const)} />
       {lots.isError && <p role="alert">Không tải được danh sách lô. <button className="underline" onClick={() => void lots.refetch()}>Thử lại</button></p>}
       {plots.isPending ? <p role="status">Đang tải cây và lô…</p> : plots.isError ?
         <p role="alert">Không tải được hồ sơ. <button className="underline" onClick={() => void plots.refetch()}>Thử lại</button></p> :
