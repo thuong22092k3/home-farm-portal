@@ -230,6 +230,13 @@ export function JournalDetail({ id }: { id: string }) {
                     </figcaption>
                   </figure>
                 )}
+              {entry.aiAnalysisStatus === "COMPLETED" &&
+                typeof entry.annotatedImageUrl !== "string" && (
+                  <p role="status" className="text-amber-800">
+                    Đã đếm được quả nhưng chưa có ảnh đánh dấu. Kiểm tra quyền
+                    S3 PutObject và cập nhật dịch vụ ONNX.
+                  </p>
+                )}
               {typeof entry.confirmedFruitCount === "number" && (
                 <p role="status">
                   Đã xác nhận {entry.confirmedFruitCount} quả nhìn thấy trong
