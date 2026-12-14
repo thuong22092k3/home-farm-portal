@@ -13,7 +13,8 @@ export const getFarmerJournalAPI = (params: BasePaginationRequest<FarmerJournalR
 
 export function createFarmerJournalAPI(entry: {
   plotId: string;
-  orderId?: string;
+  orderId: string;
+  orderTreeGroup?: boolean;
   activityType: string;
   description: string;
   occurredAt: string;

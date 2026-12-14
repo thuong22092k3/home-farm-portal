@@ -49,6 +49,7 @@ export function JournalDetail({ id }: { id: string }) {
     },
   });
   const [corrected, setCorrected] = useState<string | null>(null);
+  const [confirmationMessage, setConfirmationMessage] = useState("");
   const [replacement, setReplacement] = useState<File | null>(null);
   const analysis = useMutation({
     mutationFn: async (
@@ -61,11 +62,16 @@ export function JournalDetail({ id }: { id: string }) {
           fruitCount: entry?.fruitCount ?? null,
           imageUrl: entry?.fruitCountImageUrl,
         });
-      return updateJournalAnalysis(id, "retry", {
-        ...(input.file
-          ? { imageUrl: await uploadJournalMedia(input.file) }
-          : {}),
+      await updateJournalAnalysis(id, "retry", {
+        ...(input.file ? { imageUrl: await uploadJournalMedia(input.file) } : {}),
       });
+      try {
+        return await updateJournalAnalysis(id, "run", {});
+      } catch (error) {
+        const latest = await getJournalDetail(id);
+        if (["PROCESSING", "COMPLETED"].includes(String(latest.aiAnalysisStatus))) return latest;
+        throw error;
+      }
     },
     onSuccess: (result) => {
       queryClient.setQueryData(queryKey, result);
@@ -74,6 +80,10 @@ export function JournalDetail({ id }: { id: string }) {
       });
       setCorrected(null);
       setReplacement(null);
+      if (typeof result.confirmedFruitCount === "number")
+        setConfirmationMessage(
+          `Đã lưu xác nhận: ${result.confirmedFruitCount} quả.`,
+        );
     },
   });
   const stage = growthStages[entry?.growthStage as keyof typeof growthStages];
@@ -101,6 +111,26 @@ export function JournalDetail({ id }: { id: string }) {
       return response.data.find((item) => item.id === plotId) ?? null;
     },
   });
+  const historyRecords: Record<string, unknown>[] = Array.isArray(entry?.fruitAnalysisHistory)
+    ? entry.fruitAnalysisHistory.filter((item): item is Record<string, unknown> => typeof item === "object" && item !== null)
+    : [];
+  const hasCurrentRun = historyRecords.some((item) => item.id === entry?.fruitAnalysisId);
+  const analysisRuns = [
+    ...historyRecords,
+    ...(typeof entry?.fruitCountImageUrl === "string" && !hasCurrentRun
+      ? [{
+          id: "current",
+          imageUrl: entry.fruitCountImageUrl,
+          status: entry.aiAnalysisStatus,
+          startedAt: entry.updatedAt ?? entry.createdAt,
+          fruitCount: entry.fruitCount,
+          confirmedFruitCount: entry.confirmedFruitCount,
+          annotatedImageUrl: entry.annotatedImageUrl,
+          annotatedImageStatus: entry.annotatedImageStatus,
+        }]
+      : []),
+  ].sort((left, right) => String(left.startedAt ?? "").localeCompare(String(right.startedAt ?? "")));
+  const analyzedImageUrls = new Set(analysisRuns.map((run) => run.imageUrl).filter((url): url is string => typeof url === "string"));
   const photos = Array.isArray(entry?.mediaUrls)
     ? [
         ...new Set(
@@ -108,7 +138,8 @@ export function JournalDetail({ id }: { id: string }) {
             (url): url is string =>
               typeof url === "string" &&
               /^https?:\/\//i.test(url) &&
-              URL.canParse(url),
+              URL.canParse(url) &&
+              !analyzedImageUrls.has(url),
           ),
         ),
       ]
@@ -197,10 +228,17 @@ export function JournalDetail({ id }: { id: string }) {
                 <p role="status">Đang phân tích ảnh.</p>
               )}
               {entry.aiAnalysisStatus === "FAILED" && (
-                <p>
-                  Chưa phân tích được ảnh. Bạn có thể thử lại hoặc nhập số đếm
-                  thủ công.
-                </p>
+                <div className="space-y-2">
+                  <p>Ảnh gốc hiện tại chưa phân tích thành công.</p>
+                  <button
+                    type="button"
+                    disabled={analysis.isPending}
+                    onClick={() => analysis.mutate({ file: null })}
+                    className="rounded-md border border-amber-700 px-3 py-2 font-semibold text-amber-900 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {analysis.isPending ? "Đang thử lại…" : "Thử lại ảnh gốc này"}
+                  </button>
+                </div>
               )}
               {entry.aiAnalysisStatus === "COMPLETED" &&
                 typeof entry.fruitCount === "number" && (
@@ -210,33 +248,84 @@ export function JournalDetail({ id }: { id: string }) {
                       : `AI nhận diện ${entry.fruitCount} quả`}{" "}
                     trong{" "}
                     <a className="underline" href={entry.fruitCountImageUrl}>
-                      ảnh đã chọn
+                      ảnh gốc đang phân tích
                     </a>
                     .
                   </p>
                 )}
               {entry.aiAnalysisStatus === "COMPLETED" &&
-                typeof entry.annotatedImageUrl === "string" && (
-                  <figure className="space-y-2">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={entry.annotatedImageUrl}
-                      alt={`Ảnh YOLO đánh dấu ${entry.fruitCount ?? 0} quả được nhận diện`}
-                      className="max-h-[32rem] w-full rounded-md object-contain"
-                    />
-                    <figcaption className="text-xs text-[#65766c]">
-                      Khung xanh là các quả YOLO nhận diện; ảnh gốc vẫn được giữ
-                      để đối chiếu.
-                    </figcaption>
-                  </figure>
-                )}
-              {entry.aiAnalysisStatus === "COMPLETED" &&
                 typeof entry.annotatedImageUrl !== "string" && (
-                  <p role="status" className="text-amber-800">
-                    Đã đếm được quả nhưng chưa có ảnh đánh dấu. Kiểm tra quyền
-                    S3 PutObject và cập nhật dịch vụ ONNX.
-                  </p>
+                  <div className="space-y-2 text-amber-800">
+                    <p role="status">
+                      {entry.annotatedImageStatus === "UPLOAD_FAILED"
+                        ? "AI đã đếm được quả nhưng không tải ảnh đánh dấu lên kho ảnh được. Kiểm tra quyền ghi S3 của API."
+                        : entry.annotatedImageStatus === "NOT_RETURNED"
+                          ? "Dịch vụ AI chưa trả ảnh đánh dấu. Hãy cập nhật dịch vụ fruit-inference rồi thử lại ảnh hiện tại."
+                          : "Bản đếm hiện tại chưa tạo ảnh đánh dấu. Có thể chạy lại ảnh này để tạo bounding box."}
+                    </p>
+                    <button
+                      type="button"
+                      disabled={analysis.isPending}
+                      onClick={() => analysis.mutate({ file: null })}
+                      className="rounded-md border border-amber-700 px-3 py-2 font-semibold text-amber-900 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {analysis.isPending ? "Đang chạy lại…" : "Tạo ảnh đánh dấu từ ảnh hiện tại"}
+                    </button>
+                    <p className="text-xs">Kết quả cũ được giữ trong lịch sử; kết quả mới cần được xác nhận lại.</p>
+                  </div>
                 )}
+              {analysisRuns.length > 0 && (
+                <div className="space-y-3 border-t border-[#183f31]/15 pt-3">
+                  <h4 className="font-semibold">Lịch sử ảnh theo từng lần phân tích</h4>
+                  {analysisRuns.map((run, index) => {
+                    const runImage = typeof run.imageUrl === "string" ? run.imageUrl : "";
+                    const annotated = typeof run.annotatedImageUrl === "string" ? run.annotatedImageUrl : "";
+                    const runStatus = String(run.status ?? "PENDING");
+                    const isCurrentRun = run.id === entry.fruitAnalysisId || (!entry.fruitAnalysisId && run.id === "current");
+                    const runCount = typeof run.fruitCount === "number" ? run.fruitCount : null;
+                    return (
+                      <article key={String(run.id ?? String(runImage) + index)} className={"space-y-3 rounded-md border bg-white/80 p-3 " + (isCurrentRun ? "border-[#28654c]" : "border-[#183f31]/15")}>
+                        <div className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+                          <span>Lần phân tích {index + 1}</span>
+                          {isCurrentRun && <span className="rounded-full bg-[#e9f2e3] px-2 py-1 text-xs text-[#28654c]">Ảnh đang dùng</span>}
+                          <span className="text-xs font-normal text-[#65766c]">
+                            {runStatus === "COMPLETED" ? "Đã phân tích" : runStatus === "FAILED" ? "Phân tích thất bại" : runStatus === "PROCESSING" ? "Đang phân tích" : "Đang chờ phân tích"}
+                          </span>
+                          {runCount !== null && <span className="text-xs text-[#65766c]">· AI đếm {runCount} quả</span>}
+                        </div>
+                        <div className="grid gap-4 md:grid-cols-2">
+                          <figure className="min-w-0 space-y-2">
+                            <figcaption className="text-xs font-semibold">Ảnh gốc tải lên</figcaption>
+                            {runImage && <JournalPhoto src={runImage} alt={"Ảnh gốc lần phân tích " + (index + 1)} />}
+                          </figure>
+                          <figure className="min-w-0 space-y-2">
+                            <figcaption className="text-xs font-semibold">Ảnh bounding box tương ứng</figcaption>
+                            {annotated ? (
+                              <JournalPhoto src={annotated} alt={"Ảnh bounding box của ảnh gốc lần " + (index + 1)} />
+                            ) : (
+                              <div className="grid min-h-32 place-items-center rounded-lg bg-[#edf3e6] p-4 text-center text-xs text-[#65766c]">
+                                {runStatus === "FAILED"
+                                  ? "Phân tích thất bại; lần này chưa có ảnh bounding box."
+                                  : runStatus === "PROCESSING" || runStatus === "PENDING"
+                                    ? "Đang xử lý ảnh này; kết quả sẽ hiện tại đây."
+                                    : run.annotatedImageStatus === "UPLOAD_FAILED"
+                                      ? "Đã đếm quả nhưng tải ảnh đánh dấu lên S3 thất bại."
+                                      : run.annotatedImageStatus === "NOT_RETURNED"
+                                        ? "Dịch vụ không trả ảnh đánh dấu cho lần phân tích này."
+                                        : "Lần phân tích này chưa có ảnh bounding box."}
+                              </div>
+                            )}
+                          </figure>
+                        </div>
+                        {typeof run.confirmedFruitCount === "number" && (
+                          <p className="text-xs text-emerald-800">Đã xác nhận {run.confirmedFruitCount} quả cho ảnh gốc lần này.</p>
+                        )}
+                      </article>
+                    );
+                  })}
+                  <p className="text-xs text-[#65766c]">Ảnh gốc và ảnh đánh dấu được ghép theo từng lần phân tích. Kết quả cũ vẫn nằm trong lịch sử khi tải ảnh mới.</p>
+                </div>
+              )}
               {typeof entry.confirmedFruitCount === "number" && (
                 <p role="status">
                   Đã xác nhận {entry.confirmedFruitCount} quả nhìn thấy trong
@@ -263,48 +352,61 @@ export function JournalDetail({ id }: { id: string }) {
                         required
                         className="w-36 rounded border bg-white p-2"
                         value={corrected ?? count ?? ""}
-                        onChange={(event) => setCorrected(event.target.value)}
+                        onChange={(event) => {
+                          setCorrected(event.target.value);
+                          setConfirmationMessage("");
+                        }}
                       />
                     </label>
                     <button
                       type="submit"
-                      disabled={analysis.isPending}
+                      disabled={
+                        analysis.isPending ||
+                        (typeof entry.confirmedFruitCount === "number" &&
+                          Number(corrected ?? count) ===
+                            entry.confirmedFruitCount)
+                      }
                       className="rounded bg-[#153f30] px-3 py-2 font-semibold text-white"
                     >
-                      Xác nhận số đếm
+                      {analysis.isPending
+                        ? "Đang lưu…"
+                        : typeof entry.confirmedFruitCount === "number" &&
+                            Number(corrected ?? count) ===
+                              entry.confirmedFruitCount
+                          ? "Đã xác nhận"
+                          : typeof entry.confirmedFruitCount === "number"
+                            ? "Lưu hiệu chỉnh"
+                            : "Xác nhận số đếm"}
                     </button>
-                    {entry.aiAnalysisStatus === "FAILED" && (
-                      <button
-                        type="button"
-                        disabled={analysis.isPending}
-                        onClick={() => analysis.mutate({ file: null })}
-                        className="px-2 py-2 underline"
-                      >
-                        Thử lại
-                      </button>
-                    )}
                   </form>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <label className="grid gap-1">
-                      Đổi ảnh phân tích
+                  <div className="grid grid-cols-1 gap-x-3 gap-y-1 rounded-md border border-[#183f31]/15 bg-white/70 p-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+                    <label className="grid min-w-0 gap-1.5">
+                      <span className="font-semibold">Chọn ảnh mới để phân tích</span>
                       <input
                         type="file"
                         accept="image/jpeg,image/png,image/webp"
                         disabled={analysis.isPending}
-                        onChange={(event) =>
-                          setReplacement(event.target.files?.[0] ?? null)
-                        }
+                        onChange={(event) => setReplacement(event.target.files?.[0] ?? null)}
+                        className="w-full min-w-0 rounded-md border border-[#183f31]/25 bg-white p-2 text-sm file:mr-3 file:cursor-pointer file:rounded file:border-0 file:bg-[#e9f2e3] file:px-3 file:py-2 file:font-semibold file:text-[#153f30]"
                       />
                     </label>
                     <button
                       type="button"
                       disabled={analysis.isPending || !replacement}
                       onClick={() => analysis.mutate({ file: replacement })}
-                      className="underline disabled:opacity-50"
+                      className="mt-1 min-h-[52px] rounded-md border border-[#153f30] bg-[#153f30] px-4 py-2.5 font-semibold text-white hover:bg-[#20533f] disabled:cursor-not-allowed disabled:border-gray-300 disabled:bg-gray-200 disabled:text-gray-500 sm:self-end"
                     >
-                      Đếm ảnh mới
+                      {analysis.isPending ? "Đang phân tích…" : "Đếm ảnh mới"}
                     </button>
+                    <span className="text-xs text-[#65766c]">
+                      {replacement ? `Đã chọn: ${replacement.name}` : "Chọn tệp trước; nút đếm sẽ bật sau khi chọn ảnh."}
+                    </span>
                   </div>
+                  {confirmationMessage && (
+                    <p role="status" className="text-emerald-800">
+                      {confirmationMessage}
+                    </p>
+                  )}
                 </>
               )}
               {analysis.isError && (
