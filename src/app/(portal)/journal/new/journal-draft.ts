@@ -17,6 +17,10 @@ export type JournalDraft = {
   savedAt: number;
 };
 
+export function journalDraftTimestamp() {
+  return Date.now();
+}
+
 async function withDraftStore<T>(
   mode: IDBTransactionMode,
   operation: (store: IDBObjectStore) => IDBRequest<T>,

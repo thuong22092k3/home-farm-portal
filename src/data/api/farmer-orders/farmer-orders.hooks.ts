@@ -19,6 +19,7 @@ export function useFarmerOrdersQuery(params: Partial<BasePaginationRequest<Farme
 export function useFarmerOrderQuery(id: string) {
   return useQuery<FarmerOrderDetail>({
     queryKey: [...QUERY_KEYS.FARMER.ORDERS, id],
+    enabled: Boolean(id),
     refetchInterval: (query) => ["HARVESTED", "FULFILLING"].includes(query.state.data?.status ?? "") ? 3_000 : false,
     queryFn: ({ signal }) => getFarmerOrderAPI(id, signal),
   });

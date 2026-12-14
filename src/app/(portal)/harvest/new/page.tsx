@@ -8,29 +8,59 @@ import { LoadingContent } from "@/components/loading-content";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Camera, Upload } from "lucide-react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { use, useRef, useState, type FormEvent } from "react";
-import { useFarmerOrdersQuery } from "@/data/api/farmer-orders/farmer-orders.hooks";
-import { useFarmerPlotsQuery } from "@/data/api/farmer-plots/farmer-plots.hooks";
+import { getFarmerOrdersAPI } from "@/data/api/farmer-orders/farmer-orders.api";
+import { useFarmerOrderQuery } from "@/data/api/farmer-orders/farmer-orders.hooks";
 import { createFarmerHarvestAPI } from "@/data/api/farmer-harvests/farmer-harvests.api";
 import type { ApiErrorResponse } from "@/data/api/apiClient";
 import { QUERY_KEYS } from "@/lib/constants/query-keys.constant";
+import { text } from "@/data/api/api.utils";
+
+const orderPageSize = 100;
+const treePageSize = 20;
+const eligibleStatuses = new Set([
+  "CONFIRMED",
+  "GROWING",
+  "READY_TO_HARVEST",
+]);
+
+function formatTreeName(tree: { id: string; name?: string }) {
+  return tree.name ?? tree.id;
+}
 
 export default function NewHarvestPage({ searchParams }: { searchParams: Promise<{ orderId?: string }> }) {
   const { orderId } = use(searchParams);
   const initialOrderId = typeof orderId === "string" ? orderId : "";
   const router = useRouter();
   const cache = useQueryClient();
-  const orders = useFarmerOrdersQuery({ size: 100 });
-  const plots = useFarmerPlotsQuery({ size: 100 });
-  const eligible = orders.data?.data.filter((order) => order.id && ["CONFIRMED", "GROWING", "READY_TO_HARVEST"].includes(String(order.status))) ?? [];
+  const orders = useQuery({
+    queryKey: [...QUERY_KEYS.FARMER.ORDERS, "harvest-create-options"],
+    queryFn: async ({ signal }) => {
+      const allOrders = [];
+      for (let page = 1; ; page++) {
+        const result = await getFarmerOrdersAPI(
+          { page, size: orderPageSize, sortBy: "createdAt", sortDirection: "DESC" },
+          signal,
+        );
+        allOrders.push(...result.data);
+        if (!result.hasNext) return allOrders;
+      }
+    },
+  });
+  const eligible = orders.data?.filter((order) => order.id && eligibleStatuses.has(String(order.status))) ?? [];
   const [orderChoice, setOrderChoice] = useState(initialOrderId);
   const chosenOrder = eligible.find((order) => order.id === orderChoice);
-  const group = chosenOrder?.adoptionKind === "TREE_GROUP" ? chosenOrder : undefined;
-  const groupTrees = Array.isArray(group?.adoptedTrees)
+  const orderDetail = useFarmerOrderQuery(orderChoice);
+  const selectedOrder = orderDetail.data ?? chosenOrder;
+  const group = selectedOrder?.adoptionKind === "TREE_GROUP" ? selectedOrder : undefined;
+  const groupTreesUnsorted = Array.isArray(group?.adoptedTrees)
     ? group.adoptedTrees as { id: string; name: string }[]
     : Array.isArray(group?.adoptedTreeIds) ? group.adoptedTreeIds.map((id: string) => ({ id, name: id })) : [];
+  const groupTrees = [...groupTreesUnsorted].sort((a, b) => formatTreeName(a).localeCompare(formatTreeName(b), "vi", { numeric: true, sensitivity: "base" }));
   const [files, setFiles] = useState<File[]>([]);
+  const [treePage, setTreePage] = useState(1);
+  const [treeInputs, setTreeInputs] = useState<Record<string, { fruitCount: string; yieldKg: string }>>({});
   const [camera, setCamera] = useState(false);
   const [fileError, setFileError] = useState("");
   const attempt = useRef<{ content: string; id: string } | null>(null);
@@ -74,7 +104,9 @@ export default function NewHarvestPage({ searchParams }: { searchParams: Promise
     if (create.isPending || camera) return;
     const data = new FormData(event.currentTarget);
     const treeHarvests = groupTrees.map(({ id }) => ({
-      treeId: id, fruitCount: Number(data.get(`fruit-${id}`)), yieldKg: Number(data.get(`kg-${id}`)),
+      treeId: id,
+      fruitCount: Number(treeInputs[id]?.fruitCount ?? "0"),
+      yieldKg: Number(treeInputs[id]?.yieldKg ?? "0"),
     })).filter(({ fruitCount, yieldKg }) => fruitCount > 0 || yieldKg > 0);
     if (group && !treeHarvests.some(({ yieldKg }) => yieldKg > 0)) {
       setFileError("Nhập khối lượng thu hoạch của ít nhất một cây trong đơn.");
@@ -104,22 +136,43 @@ export default function NewHarvestPage({ searchParams }: { searchParams: Promise
         <form onSubmit={submit} className="rounded-xl border border-[#183f31]/15 bg-white p-6">
           <fieldset disabled={create.isPending} className="space-y-5">
             <label className="block text-sm font-bold"><span>Đơn nhận nuôi<RequiredMark /></span>
-              <select name="orderId" required value={orderChoice} onChange={(event) => setOrderChoice(event.target.value)} className="mt-2 w-full rounded-lg border border-[#183f31]/20 py-2.5 ps-3 pe-10 font-normal">
+              <select name="orderId" required value={orderChoice} onChange={(event) => { setOrderChoice(event.target.value); setTreeInputs({}); setTreePage(1); }} className="mt-2 w-full rounded-lg border border-[#183f31]/20 py-2.5 ps-3 pe-10 font-normal">
                 <option value="">Chọn đơn</option>
                 {eligible.map((order) => {
-                  const plot = plots.data?.data.find((item) => item.id === order.plotId);
-                  return <option key={order.id} value={order.id}>{String(plot?.name ?? plot?.cropType ?? "Lô trồng")} · {order.id?.slice(0, 8)}</option>;
+                  const code = text(order.orderCode ?? order.code ?? order.id, "Đơn nhận nuôi");
+                  const customer = text(order.customerName, "Chưa có tên khách");
+                  const plotName = text(order.plotName, "Chưa có tên cây/lô");
+                  return <option key={order.id} value={order.id}>{code} · {customer} · {plotName}</option>;
                 })}
               </select>
             </label>
+            {orderChoice && <section aria-label="Thông tin đối chiếu đơn nhận nuôi" className="space-y-3 rounded-lg border border-[#c6d7c7] bg-[#f6f9f3] p-4 text-sm">
+              <h2 className="font-bold">Thông tin đơn để đối chiếu</h2>
+              {orderDetail.isPending && <p role="status">Đang tải thông tin đơn…</p>}
+              {orderDetail.isError && <p role="alert" className="text-red-700">Không tải được chi tiết đơn. <button type="button" className="underline" onClick={() => void orderDetail.refetch()}>Tải lại</button></p>}
+              {selectedOrder && <dl className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
+                <div><dt className="font-semibold">Mã đơn</dt><dd>{text(selectedOrder.orderCode ?? selectedOrder.code ?? selectedOrder.id)}</dd></div>
+                <div><dt className="font-semibold">Khách hàng</dt><dd>{text(selectedOrder.customerName)}</dd></div>
+                <div><dt className="font-semibold">Cây/lô</dt><dd>{text(selectedOrder.plotName ?? (selectedOrder.plot as Record<string, unknown> | undefined)?.name ?? (selectedOrder.plot as Record<string, unknown> | undefined)?.cropType)}</dd></div>
+                <div><dt className="font-semibold">Phạm vi nhận nuôi</dt><dd>{group ? `${groupTrees.length} cây trong nhóm đơn` : selectedOrder.adoptionKind === "LOT" ? `Cả lô · ${Array.isArray(selectedOrder.adoptedTreeIds) ? selectedOrder.adoptedTreeIds.length : 0} cây` : "Một cây"}</dd></div>
+                <div><dt className="font-semibold">Gói mùa vụ</dt><dd>{text(selectedOrder.planName)}</dd></div>
+                <div><dt className="font-semibold">Giá trị đơn</dt><dd>{Number.isFinite(Number(selectedOrder.total)) ? `${Number(selectedOrder.total).toLocaleString("vi-VN")} ₫` : "—"}</dd></div>
+              </dl>}
+            </section>}
             {group ? <div className="space-y-3 rounded-md border border-[#c6d7c7] bg-[#edf4e9] p-3 text-sm">
               <h2 className="font-bold">Thực thu theo từng cây trong đơn</h2>
-              <p>Để trống các cây chưa thu trong đợt này.</p>
-              {groupTrees.map((tree) => <div key={tree.id} className="grid grid-cols-2 gap-2 border-t border-[#c6d7c7] pt-2">
-                <strong className="col-span-2">{tree.name}</strong>
-                <label>Số trái<input name={`fruit-${tree.id}`} type="number" min={0} max={1000000} step={1} className="block w-full rounded border bg-white p-2" /></label>
-                <label>Khối lượng (kg)<input name={`kg-${tree.id}`} type="number" min={0} step="any" className="block w-full rounded border bg-white p-2" /></label>
+              <p>Để trống các cây chưa thu trong đợt này. Hiển thị theo thứ tự tên cây.</p>
+              <p role="status">Cây {groupTrees.length ? (treePage - 1) * treePageSize + 1 : 0}–{Math.min(treePage * treePageSize, groupTrees.length)} trong {groupTrees.length}</p>
+              {groupTrees.slice((treePage - 1) * treePageSize, treePage * treePageSize).map((tree) => <div key={tree.id} className="grid grid-cols-2 gap-2 border-t border-[#c6d7c7] pt-2">
+                <strong className="col-span-2">{formatTreeName(tree)}</strong>
+                <label>Số trái<input name={`fruit-${tree.id}`} type="number" min={0} max={1000000} step={1} value={treeInputs[tree.id]?.fruitCount ?? ""} onChange={(event) => setTreeInputs((current) => ({ ...current, [tree.id]: { ...current[tree.id], fruitCount: event.target.value, yieldKg: current[tree.id]?.yieldKg ?? "" } }))} className="block w-full rounded border bg-white p-2" /></label>
+                <label>Khối lượng (kg)<input name={`kg-${tree.id}`} type="number" min={0} step="any" value={treeInputs[tree.id]?.yieldKg ?? ""} onChange={(event) => setTreeInputs((current) => ({ ...current, [tree.id]: { ...current[tree.id], fruitCount: current[tree.id]?.fruitCount ?? "", yieldKg: event.target.value } }))} className="block w-full rounded border bg-white p-2" /></label>
               </div>)}
+              {groupTrees.length > treePageSize && <div className="flex items-center gap-3">
+                <button type="button" disabled={treePage <= 1} onClick={() => setTreePage((page) => Math.max(1, page - 1))} className="rounded border px-3 py-1 disabled:opacity-40">Trang trước</button>
+                <span>Trang {treePage}/{Math.ceil(groupTrees.length / treePageSize)}</span>
+                <button type="button" disabled={treePage >= Math.ceil(groupTrees.length / treePageSize)} onClick={() => setTreePage((page) => Math.min(Math.ceil(groupTrees.length / treePageSize), page + 1))} className="rounded border px-3 py-1 disabled:opacity-40">Trang sau</button>
+              </div>}
             </div> : <>
               <label className="block text-sm font-bold"><span>Số trái thực thu trong đợt này<RequiredMark /></span>
                 <input name="actualFruitCount" type="number" required min={0} max={1000000} step={1} className="mt-2 w-full rounded-lg border border-[#183f31]/20 p-2.5 font-normal" />
