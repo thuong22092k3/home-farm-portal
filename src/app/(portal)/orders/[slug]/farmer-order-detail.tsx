@@ -1,6 +1,7 @@
 "use client";
 
 import { LoadingContent } from "@/components/loading-content";
+import { useState } from "react";
 
 import Image from "next/image";
 import { portalSession } from "@/data/api/apiClient";
@@ -37,6 +38,10 @@ export function FarmerOrderDetail({ id }: { id: string }) {
   const confirmation = useConfirmFarmerOrderMutation(id);
   const activation = useActivateFarmerContractMutation(id);
   const order = query.data;
+  const [treePage, setTreePage] = useState(0);
+  const trees = order?.adoptedTrees ?? [];
+  const treesPerPage = 20;
+  const treePageCount = Math.ceil(trees.length / treesPerPage);
   const plotName = text(order?.plot?.name ?? order?.plot?.cropType, text(order?.plotId));
   const image = order?.plot?.imageUrl;
   const [canConfirm, completed] = [
@@ -107,6 +112,22 @@ export function FarmerOrderDetail({ id }: { id: string }) {
             )}
           </div>
         </div>
+      )}
+      {order && (
+        <section aria-label="Vị trí vườn trong đơn hàng" className="my-6 rounded-2xl border border-[#183f31]/12 bg-white p-6 sm:p-8">
+          <h2 className="text-xl font-bold">Vị trí trong vườn</h2>
+          <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-2">
+            <div><dt className="font-bold">Nhà vườn</dt><dd className="mt-1">{text(order.farm?.name ?? order.farmName, "Chưa có thông tin")}{order.farm?.region ? ` · ${order.farm.region}` : ""}</dd></div>
+            <div><dt className="font-bold">Lô</dt><dd className="mt-1">{order.lots?.length ? order.lots.map((lot) => lot.name).join(", ") : "Không gắn lô riêng"}</dd></div>
+          </dl>
+          {trees.length > 0 && <div className="mt-5">
+            <h3 className="font-bold">Cây trong đơn ({trees.length})</h3>
+            <ul className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {trees.slice(treePage * treesPerPage, (treePage + 1) * treesPerPage).map((tree) => <li key={tree.id} className="rounded-lg bg-[#f2f7ed] px-3 py-2 text-sm">{tree.name ?? tree.cropType ?? tree.id}{tree.lotName ? <span className="text-[#5a7065]"> · Lô {tree.lotName}</span> : null}</li>)}
+            </ul>
+            {treePageCount > 1 && <div className="mt-3 flex items-center gap-3 text-sm"><button type="button" className="rounded border px-3 py-1 disabled:opacity-50" disabled={treePage === 0} onClick={() => setTreePage((page) => Math.max(0, page - 1))}>Trang trước</button><span>{treePage + 1}/{treePageCount}</span><button type="button" className="rounded border px-3 py-1 disabled:opacity-50" disabled={treePage + 1 >= treePageCount} onClick={() => setTreePage((page) => Math.min(treePageCount - 1, page + 1))}>Trang sau</button></div>}
+          </div>}
+        </section>
       )}
       {order && (
         <section className="my-6 rounded-2xl border border-[#183f31]/12 bg-white p-6 sm:p-8">

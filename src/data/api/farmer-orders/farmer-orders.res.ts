@@ -10,7 +10,12 @@ export type FarmerOrderDetail = ApiEntity & {
   adoptionLotId?: string;
   adoptionLotIds?: string[];
   adoptedTreeIds?: string[];
-  adoptedTrees?: { id: string; name?: string; cropType?: string; lotName?: string }[];
+  farmName?: string;
+  farm?: { id: string; name: string; region?: string };
+  lots?: { id: string; name: string; cropType?: string; season?: string }[];
+  lotNames?: string[];
+  treeCount?: number;
+  adoptedTrees?: { id: string; name?: string; cropType?: string; lotId?: string; lotName?: string }[];
   harvestId?: string;
   harvestActual?: { yieldKg: number; fruitCount?: number; batchCount: number; finalized: boolean };
   plot?: ApiEntity;

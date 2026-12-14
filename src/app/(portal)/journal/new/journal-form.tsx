@@ -32,11 +32,22 @@ import {
   readJournalDraft,
   removeJournalDraft,
   saveJournalDraft,
+  journalDraftTimestamp,
   type JournalDraft,
 } from "./journal-draft";
 
 const inputClass =
   "mt-2 w-full rounded-lg border border-[#183f31]/20 bg-white ps-3 py-2.5 font-normal";
+
+function compareTreeNames(
+  a: { name?: string; id: string },
+  b: { name?: string; id: string },
+) {
+  return (a.name ?? a.id).localeCompare(b.name ?? b.id, "vi", {
+    numeric: true,
+    sensitivity: "base",
+  });
+}
 
 export function JournalForm({
   initialPlotId,
@@ -174,14 +185,15 @@ export function JournalForm({
     name?: string;
     cropType?: string;
     lotName?: string;
-  }[] =
+  }[] = (
     activeOrderId && (journalOrder.isPending || journalOrder.isError)
       ? []
       : grouped && journalOrder.data?.adoptedTrees
-        ? journalOrder.data.adoptedTrees
+        ? [...journalOrder.data.adoptedTrees]
         : (trees.data ?? []).filter(
             (tree) => !scopedIds || scopedIds.includes(tree.id),
-          );
+          )
+  ).sort(compareTreeNames);
   const selectedTree = visibleTrees.find((tree) => tree.id === selectedTreeId);
   const selectedPlot =
     selectedTree && basePlot
@@ -249,7 +261,7 @@ export function JournalForm({
     };
   }, [initialPlotId, activeOrderId]);
 
-  function currentDraft(data: FormData): JournalDraft {
+  function currentDraft(data: FormData, savedAt: number): JournalDraft {
     return {
       plotId,
       selectedTreeId,
@@ -269,17 +281,17 @@ export function JournalForm({
       occurredAt: String(data.get("occurredAt") ?? ""),
       description: String(data.get("description") ?? ""),
       media: String(data.get("media") ?? ""),
-      savedAt: Date.now(),
+      savedAt,
     };
   }
 
-  async function persistDraft(data: FormData) {
+  const persistDraft = async (data: FormData, savedAt: number) => {
     const key = draftKey.current;
     setSaving(true);
     setDraftError("");
     try {
       if (!key) throw new Error("Missing farmer session");
-      const value = currentDraft(data);
+      const value = currentDraft(data, savedAt);
       await saveJournalDraft(key, value);
       setDraft(value);
       setRestored(true);
@@ -290,7 +302,7 @@ export function JournalForm({
     } finally {
       setSaving(false);
     }
-  }
+  };
 
   function restoreDraft(saved: JournalDraft) {
     if (!form.current) return;
@@ -462,7 +474,7 @@ export function JournalForm({
     const entryToSend = { ...entry, syncId: attempt.current.syncId };
     submitting.current = true;
     try {
-      await persistDraft(data);
+      await persistDraft(data, journalDraftTimestamp());
       if (navigator.onLine) await journal.mutateAsync(entryToSend);
     } catch {
       // The mutation displays the send error and the saved draft can be retried.
@@ -1083,7 +1095,10 @@ export function JournalForm({
                   disabled={camera}
                   onClick={() => {
                     if (form.current)
-                      void persistDraft(new FormData(form.current));
+                      void persistDraft(
+                        new FormData(form.current),
+                        journalDraftTimestamp(),
+                      );
                   }}
                   className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-[#183f31]/20 px-5 py-3 text-sm font-bold"
                 >
