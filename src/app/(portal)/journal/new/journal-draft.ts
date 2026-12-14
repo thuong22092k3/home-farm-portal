@@ -1,5 +1,7 @@
 export type JournalDraft = {
   plotId: string;
+  selectedTreeId?: string;
+  selectedOrderId?: string;
   growthStage: string;
   countFruit: boolean;
   observations: { treeId: string; count: string }[];
