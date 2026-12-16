@@ -56,7 +56,7 @@ export function RefundQueue() {
               <div className="flex flex-wrap items-center gap-3">
                 <a href={`/admin/orders/${encodeURIComponent(item.orderId)}`} className="font-semibold underline">Đơn #{item.orderId.slice(0, 8).toUpperCase()}</a>
                 <strong>{money.format(item.amount)}</strong>
-                <span>{item.mode === "MOMO_SANDBOX" ? "MoMo Sandbox" : `${item.provider} · Demo`}</span>
+                <span>{item.mode === "MOMO_SANDBOX" ? "MoMo Sandbox" : item.mode === "VNPAY_SANDBOX" ? "VNPay Sandbox" : `${item.provider} · Demo`}</span>
                 <span className="rounded bg-[#edf3e8] px-2 py-1 font-semibold">{done ? "Đã hoàn" : pending ? "Chờ xác nhận" : "Chờ duyệt"}</span>
               </div>
               {pending && <p className="text-[#536a5d]">
